@@ -17,7 +17,6 @@ import com.ramitsuri.notificationjournal.MainApplication
 import com.ramitsuri.notificationjournal.core.model.VoiceAssistantMode
 import com.ramitsuri.notificationjournal.core.ui.nav.viewModelFactory
 import com.ramitsuri.notificationjournal.core.ui.theme.NotificationJournalTheme
-import com.ramitsuri.notificationjournal.work.VoiceNoteProcessWorker
 
 class VoiceAssistantActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,7 +73,6 @@ class VoiceAssistantActivity : ComponentActivity() {
                         ),
                     mode = VoiceAssistantMode.ACTIVITY,
                     onClose = {
-                        VoiceNoteProcessWorker.enqueue(this@VoiceAssistantActivity)
                         finish()
                     },
                 )

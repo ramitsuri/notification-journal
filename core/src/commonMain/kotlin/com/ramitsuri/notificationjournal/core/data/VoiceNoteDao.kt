@@ -37,7 +37,7 @@ abstract class VoiceNoteDao {
     )
 
     @Query("DELETE FROM voice_notes WHERE id = :id")
-    abstract suspend fun delete(id: String)
+    abstract suspend fun delete(id: String): Int
 
     @Query("DELETE FROM voice_notes")
     abstract suspend fun deleteAll()

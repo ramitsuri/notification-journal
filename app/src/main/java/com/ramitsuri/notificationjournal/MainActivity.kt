@@ -131,7 +131,6 @@ class MainActivity : ComponentActivity() {
                         mode = VoiceAssistantMode.IN_APP,
                         onClose = {
                             showAssistantSheet = false
-                            VoiceNoteProcessWorker.enqueue(this@MainActivity)
                         },
                     )
                 }

@@ -7,7 +7,7 @@ import com.ramitsuri.notificationjournal.ai.voice.PcmAudioPlayer
 import com.ramitsuri.notificationjournal.core.data.VoiceNoteDao
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNoteStatus
-import com.ramitsuri.notificationjournal.core.repository.JournalRepository
+import com.ramitsuri.notificationjournal.core.repository.VoiceNoteRepository
 import com.ramitsuri.notificationjournal.work.VoiceNoteProcessWorker
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +17,7 @@ import java.io.File
 class VoiceNoteReviewViewModel
     @Inject
     constructor(
-        private val repository: JournalRepository,
+        private val voiceNoteRepository: VoiceNoteRepository,
         private val voiceNoteDao: VoiceNoteDao,
         private val player: PcmAudioPlayer = PcmAudioPlayer(),
     ) : ViewModel() {
@@ -40,12 +40,11 @@ class VoiceNoteReviewViewModel
         ) {
             viewModelScope.launch {
                 player.stop()
-                repository.insert(
+                voiceNoteRepository.commitProcessedNote(
+                    voiceNoteId = voiceNote.id,
                     text = text.trim(),
-                    tag = null,
                     time = voiceNote.recordedAt,
                 )
-                voiceNoteDao.delete(voiceNote.id)
                 File(voiceNote.filePath).delete()
                 onComplete()
             }

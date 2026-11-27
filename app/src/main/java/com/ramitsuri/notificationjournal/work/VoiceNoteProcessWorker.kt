@@ -3,6 +3,7 @@ package com.ramitsuri.notificationjournal.work
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
@@ -22,7 +23,7 @@ import com.ramitsuri.notificationjournal.core.data.VoiceNoteDao
 import com.ramitsuri.notificationjournal.core.deeplink.homeDeepLink
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNoteStatus
-import com.ramitsuri.notificationjournal.core.repository.JournalRepository
+import com.ramitsuri.notificationjournal.core.repository.VoiceNoteRepository
 import com.ramitsuri.notificationjournal.core.utils.Constants
 import com.ramitsuri.notificationjournal.core.utils.NotificationChannelType
 import com.ramitsuri.notificationjournal.core.utils.NotificationHandler
@@ -31,6 +32,9 @@ import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import java.io.File
 import java.util.Locale
@@ -45,7 +49,7 @@ class VoiceNoteProcessWorker
         @Assisted context: Context,
         @Assisted params: WorkerParameters,
         private val voiceNoteDao: VoiceNoteDao,
-        private val repository: JournalRepository,
+        private val voiceNoteRepository: VoiceNoteRepository,
         private val notificationHandler: NotificationHandler,
         private val prefManager: PrefManager,
     ) : CoroutineWorker(context, params) {
@@ -58,13 +62,22 @@ class VoiceNoteProcessWorker
         }
 
         override suspend fun doWork(): Result {
-            val pendingNotes = voiceNoteDao.getPendingNotes()
-            if (pendingNotes.isEmpty()) {
-                return Result.success()
-            }
+            val attemptedIds = mutableSetOf<String>()
+            while (!isStopped) {
+                currentCoroutineContext().ensureActive()
+                val pendingNotes = voiceNoteDao.getPendingNotes().filter { it.id !in attemptedIds }
+                if (pendingNotes.isEmpty()) {
+                    break
+                }
 
-            for (note in pendingNotes) {
-                processNote(note)
+                for (note in pendingNotes) {
+                    currentCoroutineContext().ensureActive()
+                    if (isStopped) {
+                        return Result.success()
+                    }
+                    attemptedIds.add(note.id)
+                    processNote(note)
+                }
             }
 
             return Result.success()
@@ -84,6 +97,7 @@ class VoiceNoteProcessWorker
                 try {
                     transcribeFile(file)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Logger.withTag(TAG).e(e) { "Transcription failed for note ${note.id}" }
                     null
                 }
@@ -107,6 +121,7 @@ class VoiceNoteProcessWorker
                     val result = extractor.extractIntent(transcribedText)
                     result?.intent
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Logger.withTag(Constants.TAG_AI_FALLBACK).w(e) {
                         "Intent extraction failed with unhandled exception for: \"$transcribedText\""
                     }
@@ -126,15 +141,20 @@ class VoiceNoteProcessWorker
                 )
 
             try {
-                repository.insert(
-                    text = entryText,
-                    tag = null,
-                    time = entryTime,
-                )
+                val committed =
+                    voiceNoteRepository.commitProcessedNote(
+                        voiceNoteId = note.id,
+                        text = entryText,
+                        time = entryTime,
+                    )
                 file.delete()
-                voiceNoteDao.delete(note.id)
-                Logger.withTag(TAG).i { "Successfully processed and saved voice note ${note.id}" }
+                if (committed) {
+                    Logger.withTag(TAG).i { "Successfully processed and saved voice note ${note.id}" }
+                } else {
+                    Logger.withTag(TAG).i { "Voice note ${note.id} was already committed; skipped duplicate insert" }
+                }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Logger.withTag(TAG).e(e) { "Failed inserting journal entry for note ${note.id}" }
                 voiceNoteDao.updateStatus(note.id, VoiceNoteStatus.FAILED, "Failed to save journal entry: ${e.message}")
                 postFailureNotification()
@@ -151,76 +171,81 @@ class VoiceNoteProcessWorker
                     }.build()
 
             val recognizer = SpeechRecognition.getClient(options)
-
-            val status =
-                try {
-                    recognizer.checkStatus()
-                } catch (e: Exception) {
-                    Logger.withTag(TAG).e(e) { "checkStatus failed in worker" }
-                    FeatureStatus.UNAVAILABLE
-                }
-
-            if (status == FeatureStatus.DOWNLOADABLE) {
-                try {
-                    recognizer.download().collect()
-                } catch (e: Exception) {
-                    Logger.withTag(TAG).e(e) { "Model download failed in worker" }
-                    recognizer.close()
-                    return null
-                }
-            } else if (status != FeatureStatus.AVAILABLE) {
-                Logger.withTag(TAG).e { "ML Kit Speech not available: status=$status" }
-                recognizer.close()
-                return null
-            }
-
-            val audioSource =
-                try {
-                    AudioSource.fromFile(file)
-                } catch (e: Exception) {
-                    Logger.withTag(TAG).e(e) { "Failed to create AudioSource from file" }
-                    recognizer.close()
-                    return null
-                }
-
-            val request =
-                SpeechRecognizerRequest
-                    .builder()
-                    .apply {
-                        this.audioSource = audioSource
-                    }.build()
-
-            var recognizedText = ""
-            var errorEncountered: String? = null
-
-            try {
-                recognizer.startRecognition(request).collect { response ->
-                    when (response) {
-                        is SpeechRecognizerResponse.PartialTextResponse -> {
-                            if (response.text.isNotBlank()) {
-                                recognizedText = response.text
-                            }
-                        }
-
-                        is SpeechRecognizerResponse.FinalTextResponse -> {
-                            if (response.text.isNotBlank()) {
-                                recognizedText = response.text
-                            }
-                        }
-
-                        is SpeechRecognizerResponse.ErrorResponse -> {
-                            errorEncountered = response.e.message ?: "Recognition error"
-                            Logger.withTag(TAG).e { "Recognition error response: $errorEncountered" }
-                        }
-
-                        else -> {}
+            var audioSource: AudioSource? = null
+            return try {
+                val status =
+                    try {
+                        recognizer.checkStatus()
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Logger.withTag(TAG).e(e) { "checkStatus failed in worker" }
+                        FeatureStatus.UNAVAILABLE
                     }
+
+                if (status == FeatureStatus.DOWNLOADABLE) {
+                    try {
+                        recognizer.download().collect()
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Logger.withTag(TAG).e(e) { "Model download failed in worker" }
+                        return null
+                    }
+                } else if (status != FeatureStatus.AVAILABLE) {
+                    Logger.withTag(TAG).e { "ML Kit Speech not available: status=$status" }
+                    return null
                 }
-            } catch (e: Exception) {
-                Logger.withTag(TAG).e(e) { "startRecognition failed in worker" }
+
+                audioSource =
+                    try {
+                        AudioSource.fromFile(file)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Logger.withTag(TAG).e(e) { "Failed to create AudioSource from file" }
+                        return null
+                    }
+
+                val request =
+                    SpeechRecognizerRequest
+                        .builder()
+                        .apply {
+                            this.audioSource = audioSource
+                        }.build()
+
+                var recognizedText = ""
+                var errorEncountered: String? = null
+
+                try {
+                    recognizer.startRecognition(request).collect { response ->
+                        when (response) {
+                            is SpeechRecognizerResponse.PartialTextResponse -> {
+                                if (response.text.isNotBlank()) {
+                                    recognizedText = response.text
+                                }
+                            }
+
+                            is SpeechRecognizerResponse.FinalTextResponse -> {
+                                if (response.text.isNotBlank()) {
+                                    recognizedText = response.text
+                                }
+                            }
+
+                            is SpeechRecognizerResponse.ErrorResponse -> {
+                                errorEncountered = response.e.message ?: "Recognition error"
+                                Logger.withTag(TAG).e { "Recognition error response: $errorEncountered" }
+                            }
+
+                            else -> {}
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Logger.withTag(TAG).e(e) { "startRecognition failed in worker" }
+                }
+
+                recognizedText.ifBlank { null }
             } finally {
                 try {
-                    audioSource.close()
+                    audioSource?.close()
                 } catch (_: Exception) {
                 }
                 try {
@@ -228,8 +253,6 @@ class VoiceNoteProcessWorker
                 } catch (_: Exception) {
                 }
             }
-
-            return recognizedText.ifBlank { null }
         }
 
         private fun postFailureNotification() {
@@ -268,6 +291,7 @@ class VoiceNoteProcessWorker
 
         companion object {
             const val WORK_TAG = "TAG-VoiceNoteProcessWorker"
+            private const val UNIQUE_WORK_NAME = "VoiceNoteProcessWorker"
 
             fun enqueue(context: Context) {
                 val request: OneTimeWorkRequest =
@@ -275,7 +299,11 @@ class VoiceNoteProcessWorker
                         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                         .addTag(WORK_TAG)
                         .build()
-                WorkManager.getInstance(context).enqueue(request)
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    UNIQUE_WORK_NAME,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    request,
+                )
             }
         }
     }
