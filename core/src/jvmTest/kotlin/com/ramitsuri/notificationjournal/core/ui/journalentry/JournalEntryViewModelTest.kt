@@ -382,6 +382,528 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
+    @Test
+    fun `failingReconcileChecks is empty when all scheduled enabled checks pass`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Woke up at 7am",
+                    tag = "Health",
+                ),
+            )
+            reconcileCheckDao.upsert(
+                ReconcileCheck(
+                    id = "check-pass",
+                    tag = "Health",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.STARTS_WITH,
+                    query = "Woke up at",
+                    enabled = true,
+                ),
+            )
+            reconcileCheckDao.upsert(
+                ReconcileCheck(
+                    id = "check-disabled",
+                    tag = "Feeling",
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = false,
+                ),
+            )
+            reconcileCheckDao.upsert(
+                ReconcileCheck(
+                    id = "check-monday",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.MONDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                ),
+            )
+
+            val loadedState =
+                viewModel.state.first { state ->
+                    val dayGroup = state.dayGroup
+                    dayGroup != null &&
+                        dayGroup.date == testDate &&
+                        dayGroup.tagGroups.any { it.entries.isNotEmpty() }
+                }
+
+            assertEquals(emptyList<ReconcileCheck>(), loadedState.failingReconcileChecks)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `failingReconcileChecks surfaces only failing scheduled checks`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Drank water",
+                    tag = "Health",
+                ),
+            )
+            val passingCheck =
+                ReconcileCheck(
+                    id = "check-pass",
+                    tag = "Health",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            val failingCheck =
+                ReconcileCheck(
+                    id = "check-fail",
+                    tag = "Feeling",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            val disabledCheck =
+                ReconcileCheck(
+                    id = "check-disabled",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = false,
+                )
+            reconcileCheckDao.upsert(passingCheck)
+            reconcileCheckDao.upsert(failingCheck)
+            reconcileCheckDao.upsert(disabledCheck)
+
+            val loadedState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == testDate && state.failingReconcileChecks.isNotEmpty()
+                }
+
+            assertEquals(listOf(failingCheck), loadedState.failingReconcileChecks)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `failingReconcileChecks updates reactively when entries are added, tagged, edited, or deleted`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Feeling"))
+
+            val healthCheck =
+                ReconcileCheck(
+                    id = "check-health",
+                    tag = "Health",
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            val feelingCheck =
+                ReconcileCheck(
+                    id = "check-feeling",
+                    tag = "Feeling",
+                    matchType = ReconcileCheckMatchType.STARTS_WITH,
+                    query = "Grateful",
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(healthCheck)
+            reconcileCheckDao.upsert(feelingCheck)
+
+            val healthEntry =
+                JournalEntry(
+                    id = "entry-health",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Ran 5k",
+                    tag = "Health",
+                )
+            db.journalEntryDao().insert(healthEntry)
+
+            val initialFailureState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == testDate && state.failingReconcileChecks == listOf(feelingCheck)
+                }
+            assertEquals(listOf(feelingCheck), initialFailureState.failingReconcileChecks)
+
+            val untaggedFeelingEntry =
+                JournalEntry(
+                    id = "entry-feeling",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "Grateful for coffee",
+                    tag = Tag.NO_TAG.value,
+                )
+            db.journalEntryDao().insert(untaggedFeelingEntry)
+
+            val stillFailingState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.untaggedCount == 1
+                }
+            assertEquals(listOf(feelingCheck), stillFailingState.failingReconcileChecks)
+
+            viewModel.editTag(untaggedFeelingEntry, "Feeling")
+
+            val passingState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.untaggedCount == 0 && state.failingReconcileChecks.isEmpty()
+                }
+            assertEquals(emptyList<ReconcileCheck>(), passingState.failingReconcileChecks)
+
+            val taggedFeelingEntry = db.journalEntryDao().get("entry-feeling")!!
+            repository.updateText(taggedFeelingEntry.copy(text = "Tired"))
+
+            val editedFailureState =
+                viewModel.state.first { state ->
+                    state.failingReconcileChecks == listOf(feelingCheck)
+                }
+            assertEquals(listOf(feelingCheck), editedFailureState.failingReconcileChecks)
+
+            viewModel.delete(healthEntry)
+
+            val bothFailingState =
+                viewModel.state.first { state ->
+                    state.failingReconcileChecks.toSet() == setOf(healthCheck, feelingCheck)
+                }
+            assertEquals(setOf(healthCheck, feelingCheck), bothFailingState.failingReconcileChecks.toSet())
+
+            viewModel.delete(db.journalEntryDao().get("entry-feeling")!!)
+
+            val emptyDayState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.tagGroups?.isEmpty() == true && state.failingReconcileChecks.isEmpty()
+                }
+            assertEquals(emptyList<ReconcileCheck>(), emptyDayState.failingReconcileChecks)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `failingReconcileChecks updates reactively when reconcile checks and tags change`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            val healthTag = Tag(id = "tag-1", order = 1, value = "Health")
+            db.tagsDao().insertIfPossible(healthTag)
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Walked",
+                    tag = "Health",
+                ),
+            )
+
+            val initialState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == testDate && state.tags == listOf(healthTag)
+                }
+            assertEquals(emptyList<ReconcileCheck>(), initialState.failingReconcileChecks)
+
+            val check =
+                ReconcileCheck(
+                    id = "check-1",
+                    tag = "Feeling",
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(check)
+
+            val addedCheckState =
+                viewModel.state.first { it.failingReconcileChecks == listOf(check) }
+            assertEquals(listOf(check), addedCheckState.failingReconcileChecks)
+
+            reconcileCheckDao.update(check.copy(enabled = false))
+
+            val disabledCheckState =
+                viewModel.state.first { it.failingReconcileChecks.isEmpty() }
+            assertEquals(emptyList<ReconcileCheck>(), disabledCheckState.failingReconcileChecks)
+
+            reconcileCheckDao.update(check.copy(enabled = true))
+
+            val reenabledCheckState =
+                viewModel.state.first { it.failingReconcileChecks == listOf(check) }
+            assertEquals(listOf(check), reenabledCheckState.failingReconcileChecks)
+
+            val editedCheck = check.copy(tag = "Health")
+            reconcileCheckDao.update(editedCheck)
+
+            val editedCheckState =
+                viewModel.state.first { it.failingReconcileChecks.isEmpty() }
+            assertEquals(emptyList<ReconcileCheck>(), editedCheckState.failingReconcileChecks)
+
+            val addedTag = Tag(id = "tag-2", order = 2, value = "Feeling")
+            db.tagsDao().insertIfPossible(addedTag)
+
+            val updatedTagsState =
+                viewModel.state.first { it.tags.size == 2 }
+            assertEquals(listOf(healthTag, addedTag), updatedTagsState.tags)
+            assertEquals(emptyList<ReconcileCheck>(), updatedTagsState.failingReconcileChecks)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `failingReconcileChecks updates when switching dates and hides on empty day groups`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            // 2025-01-07 = Tuesday, 2025-01-08 = Wednesday, 2025-01-09 = Thursday
+            val wednesday = LocalDate(2025, 1, 8)
+            val thursday = LocalDate(2025, 1, 9)
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Activity"))
+
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-tue",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Slept well",
+                    tag = "Health",
+                ),
+            )
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-wed",
+                    entryTime = LocalDateTime(2025, 1, 8, 8, 0),
+                    text = "Went running",
+                    tag = "Activity",
+                ),
+            )
+
+            val tuesdayCheck =
+                ReconcileCheck(
+                    id = "check-tue",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            val wednesdayCheck =
+                ReconcileCheck(
+                    id = "check-wed",
+                    tag = "Health",
+                    daysOfWeek = setOf(DayOfWeek.WEDNESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            val thursdayCheck =
+                ReconcileCheck(
+                    id = "check-thu",
+                    tag = "Health",
+                    daysOfWeek = setOf(DayOfWeek.THURSDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(tuesdayCheck)
+            reconcileCheckDao.upsert(wednesdayCheck)
+            reconcileCheckDao.upsert(thursdayCheck)
+
+            val tuesdayState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == testDate && state.failingReconcileChecks == listOf(tuesdayCheck)
+                }
+            assertEquals(listOf(tuesdayCheck), tuesdayState.failingReconcileChecks)
+
+            viewModel.onDateSelected(wednesday)
+
+            val wednesdayState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == wednesday && state.failingReconcileChecks == listOf(wednesdayCheck)
+                }
+            assertEquals(listOf(wednesdayCheck), wednesdayState.failingReconcileChecks)
+
+            viewModel.onDateSelected(thursday)
+
+            val thursdayEmptyState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == thursday
+                }
+            assertEquals(emptyList<ReconcileCheck>(), thursdayEmptyState.failingReconcileChecks)
+
+            viewModel.onDateSelected(testDate)
+
+            val backToTuesdayState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == testDate && state.failingReconcileChecks == listOf(tuesdayCheck)
+                }
+            assertEquals(listOf(tuesdayCheck), backToTuesdayState.failingReconcileChecks)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `showFailingReconcileChecksDialog opens only when failing checks exist and dismisses`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Slept well",
+                    tag = "Health",
+                ),
+            )
+            viewModel.state.first { state ->
+                state.dayGroup?.date == testDate && state.dayGroup.tagGroups.any { it.entries.isNotEmpty() }
+            }
+
+            viewModel.showFailingReconcileChecksDialog()
+            assertFalse(viewModel.state.value.showFailingReconcileChecksDialog)
+
+            val failingCheck =
+                ReconcileCheck(
+                    id = "check-fail",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(failingCheck)
+
+            viewModel.state.first { state ->
+                state.failingReconcileChecks == listOf(failingCheck)
+            }
+
+            viewModel.showFailingReconcileChecksDialog()
+            val openState = viewModel.state.first { it.showFailingReconcileChecksDialog }
+            assertTrue(openState.showFailingReconcileChecksDialog)
+
+            viewModel.dismissFailingReconcileChecksDialog()
+            val dismissedState = viewModel.state.first { !it.showFailingReconcileChecksDialog }
+            assertFalse(dismissedState.showFailingReconcileChecksDialog)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `showFailingReconcileChecksDialog clears when switching dates`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            val wednesday = LocalDate(2025, 1, 8)
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-tue",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Slept well",
+                    tag = "Health",
+                ),
+            )
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-wed",
+                    entryTime = LocalDateTime(2025, 1, 8, 8, 0),
+                    text = "Drank water",
+                    tag = "Health",
+                ),
+            )
+            val failingEveryDay =
+                ReconcileCheck(
+                    id = "check-fail",
+                    tag = "Activity",
+                    daysOfWeek = DayOfWeek.entries.toSet(),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(failingEveryDay)
+
+            viewModel.state.first { state ->
+                state.dayGroup?.date == testDate && state.failingReconcileChecks == listOf(failingEveryDay)
+            }
+            viewModel.showFailingReconcileChecksDialog()
+            assertTrue(viewModel.state.first { it.showFailingReconcileChecksDialog }.showFailingReconcileChecksDialog)
+
+            viewModel.onDateSelected(wednesday)
+
+            val wednesdayState =
+                viewModel.state.first { state ->
+                    state.dayGroup?.date == wednesday && state.failingReconcileChecks == listOf(failingEveryDay)
+                }
+            assertFalse(wednesdayState.showFailingReconcileChecksDialog)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `showFailingReconcileChecksDialog clears when failing checks resolve and stays closed`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Activity"))
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 8, 0),
+                    text = "Slept well",
+                    tag = "Health",
+                ),
+            )
+            val activityCheck =
+                ReconcileCheck(
+                    id = "check-activity",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(activityCheck)
+
+            viewModel.state.first { state ->
+                state.failingReconcileChecks == listOf(activityCheck)
+            }
+            viewModel.showFailingReconcileChecksDialog()
+            assertTrue(viewModel.state.first { it.showFailingReconcileChecksDialog }.showFailingReconcileChecksDialog)
+
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "entry-2",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "Went running",
+                    tag = "Activity",
+                ),
+            )
+            val clearedState =
+                viewModel.state.first { state ->
+                    state.failingReconcileChecks.isEmpty() && !state.showFailingReconcileChecksDialog
+                }
+            assertFalse(clearedState.showFailingReconcileChecksDialog)
+
+            val newCheck =
+                ReconcileCheck(
+                    id = "check-new",
+                    tag = "Feeling",
+                    daysOfWeek = setOf(DayOfWeek.TUESDAY),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    enabled = true,
+                )
+            reconcileCheckDao.upsert(newCheck)
+
+            val laterFailingState =
+                viewModel.state.first { state ->
+                    state.failingReconcileChecks == listOf(newCheck)
+                }
+            assertFalse(laterFailingState.showFailingReconcileChecksDialog)
+            collectJob.cancel()
+        }
+
     private fun TestScope.createViewModel(): JournalEntryViewModel {
         val webSocketHelper =
             WebSocketHelper(

@@ -9,6 +9,7 @@ import com.ramitsuri.notificationjournal.core.data.VoiceNoteDao
 import com.ramitsuri.notificationjournal.core.di.PlatformConfig
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
+import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckEvaluator
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.TagGroup
@@ -71,6 +72,7 @@ class JournalEntryViewModel
         private val contentForCopy: MutableStateFlow<String> = MutableStateFlow("")
         private val selectedDate: MutableStateFlow<LocalDate> = MutableStateFlow(initialDate)
         private val reconcileDialogState: MutableStateFlow<ReconcileDialogState?> = MutableStateFlow(null)
+        private val showFailingReconcileChecksDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
         val state: StateFlow<ViewState> =
             combine(
@@ -85,6 +87,9 @@ class JournalEntryViewModel
                 webSocketHelper.isConnected,
                 voiceNoteDao.getPendingOrFailedFlow(),
                 reconcileDialogState,
+                showFailingReconcileChecksDialog,
+                tagsDao.getAllFlow(),
+                reconcileCheckDao.getAllFlow(),
             ) {
                 contentForCopy,
                 (date, entries),
@@ -95,15 +100,30 @@ class JournalEntryViewModel
                 isConnected,
                 voiceNotes,
                 reconcileDialogState,
+                showFailingChecksDialog,
+                tags,
+                reconcileChecks,
                 ->
-                val tags = tagsDao.getAll()
                 val entryIds = entries.map { it.id }
+                val dayGroup =
+                    entries
+                        .toDayGroups(tags.map { it.value })
+                        .firstOrNull()
+                        ?: DayGroup(date = date, tagGroups = listOf())
+                val failingReconcileChecks =
+                    if (entries.isEmpty()) {
+                        emptyList()
+                    } else {
+                        ReconcileCheckEvaluator.evaluate(
+                            dayGroup = dayGroup,
+                            checks = reconcileChecks,
+                        )
+                    }
+                if (showFailingChecksDialog && failingReconcileChecks.isEmpty()) {
+                    showFailingReconcileChecksDialog.value = false
+                }
                 ViewState(
-                    dayGroup =
-                        entries
-                            .toDayGroups(tags.map { it.value })
-                            .firstOrNull()
-                            ?: DayGroup(date = date, tagGroups = listOf()),
+                    dayGroup = dayGroup,
                     tags = tags,
                     notUploadedCount = forUploadCount,
                     entryConflicts = entryConflicts.filter { entryIds.contains(it.entryId) },
@@ -113,6 +133,9 @@ class JournalEntryViewModel
                     allowNotify = allowNotify,
                     isConnected = isConnected,
                     voiceNotes = voiceNotes,
+                    failingReconcileChecks = failingReconcileChecks,
+                    showFailingReconcileChecksDialog =
+                        showFailingChecksDialog && failingReconcileChecks.isNotEmpty(),
                     reconcileDialogState = reconcileDialogState,
                 )
             }.stateIn(
@@ -124,6 +147,7 @@ class JournalEntryViewModel
         fun onDateSelected(date: LocalDate) {
             if (selectedDate.value != date) {
                 reconcileDialogState.value = null
+                showFailingReconcileChecksDialog.value = false
             }
             selectedDate.value = date
         }
@@ -347,6 +371,18 @@ class JournalEntryViewModel
             reconcileDialogState.value = null
         }
 
+        /** Opens the informational dialog listing failing Reconcile Checks for the viewed Day Group. */
+        fun showFailingReconcileChecksDialog() {
+            if (state.value.failingReconcileChecks.isNotEmpty()) {
+                showFailingReconcileChecksDialog.value = true
+            }
+        }
+
+        /** Dismisses the informational failing Reconcile Checks dialog. */
+        fun dismissFailingReconcileChecksDialog() {
+            showFailingReconcileChecksDialog.value = false
+        }
+
         private fun hardBlockerOrNull(dayGroup: DayGroup): ReconcileDialogState.HardBlocker? {
             val dayGroupEntryIds = dayGroup.tagGroups.flatMap { it.entries }.map { it.id }.toSet()
             val untaggedCount = dayGroup.untaggedCount
@@ -439,6 +475,8 @@ data class ViewState(
     val allowNotify: Boolean = false,
     val isConnected: Boolean = false,
     val voiceNotes: List<VoiceNote> = listOf(),
+    val failingReconcileChecks: List<ReconcileCheck> = listOf(),
+    val showFailingReconcileChecksDialog: Boolean = false,
     val reconcileDialogState: ReconcileDialogState? = null,
 ) {
     val pendingVoiceNotesCount: Int

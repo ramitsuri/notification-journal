@@ -88,6 +88,7 @@ import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
+import com.ramitsuri.notificationjournal.core.ui.components.FailingReconcileChecksDialog
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
 import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
@@ -184,6 +185,15 @@ fun JournalEntryScreen(
         }
 
         null -> Unit
+    }
+
+    if (state.showFailingReconcileChecksDialog && state.failingReconcileChecks.isNotEmpty()) {
+        FailingReconcileChecksDialog(
+            failingChecks = state.failingReconcileChecks,
+            onDismiss = {
+                onEntryScreenAction(EntryScreenAction.DismissFailingReconcileChecksDialog)
+            },
+        )
     }
 
     Scaffold(
@@ -353,6 +363,10 @@ fun JournalEntryScreen(
                                         showEmptyTags = state.showEmptyTags,
                                         showConflictDiffInline = state.showConflictDiffInline,
                                         allowNotify = state.allowNotify,
+                                        failingReconcileCheckCount = state.failingReconcileChecks.size,
+                                        onFailingReconcileChecksClick = {
+                                            onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
+                                        },
                                         scrollConnection = scrollBehavior.nestedScrollConnection,
                                         showContent = showContent,
                                         onAction = { action ->
@@ -660,6 +674,8 @@ private fun List(
     showEmptyTags: Boolean,
     showConflictDiffInline: Boolean,
     allowNotify: Boolean,
+    failingReconcileCheckCount: Int,
+    onFailingReconcileChecksClick: () -> Unit,
     modifier: Modifier = Modifier,
     scrollConnection: NestedScrollConnection,
     showContent: Boolean,
@@ -677,6 +693,8 @@ private fun List(
         config = JournalEntryDayConfig.allEnabled,
         allowNotify = allowNotify,
         showContent = showContent,
+        failingReconcileCheckCount = failingReconcileCheckCount,
+        onFailingReconcileChecksClick = onFailingReconcileChecksClick,
         modifier = modifier,
     )
 }

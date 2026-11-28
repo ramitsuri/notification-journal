@@ -205,6 +205,14 @@ fun NavGraph(
                             is EntryScreenAction.DismissReconcileDialog -> {
                                 viewModel.dismissReconcileDialog()
                             }
+
+                            is EntryScreenAction.ShowFailingReconcileChecksDialog -> {
+                                viewModel.showFailingReconcileChecksDialog()
+                            }
+
+                            is EntryScreenAction.DismissFailingReconcileChecksDialog -> {
+                                viewModel.dismissFailingReconcileChecksDialog()
+                            }
                         }
                     },
                     onDayGroupAction = { action ->

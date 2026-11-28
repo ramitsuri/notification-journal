@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -107,9 +108,11 @@ import notificationjournal.core.generated.resources.menu_content_description
 import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.notify
 import notificationjournal.core.generated.resources.previous_day
+import notificationjournal.core.generated.resources.reconcile_checks_unmet_count
 import notificationjournal.core.generated.resources.untagged
 import notificationjournal.core.generated.resources.untagged_format
 import notificationjournal.core.generated.resources.upload
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
 
@@ -127,6 +130,8 @@ fun JournalEntryDay(
     allowNotify: Boolean,
     showContent: Boolean,
     onAction: (DayGroupAction) -> Unit,
+    failingReconcileCheckCount: Int = 0,
+    onFailingReconcileChecksClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val cornerRadius: Dp = 16.dp
@@ -160,6 +165,8 @@ fun JournalEntryDay(
         headerText = dayMonthDate(toFormat = dayGroup.date),
         untaggedCount = dayGroup.untaggedCount,
         conflictCount = conflictCount,
+        failingReconcileCheckCount = failingReconcileCheckCount,
+        onFailingReconcileChecksClick = onFailingReconcileChecksClick,
         allowReconcile = config.allowReconcile,
         allowUpload = config.allowUpload,
         onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
@@ -357,6 +364,8 @@ private fun HeaderItem(
     headerText: String,
     untaggedCount: Int,
     conflictCount: Int,
+    failingReconcileCheckCount: Int,
+    onFailingReconcileChecksClick: (() -> Unit)?,
     allowReconcile: Boolean,
     allowUpload: Boolean,
     onReconcileRequested: () -> Unit,
@@ -409,6 +418,45 @@ private fun HeaderItem(
                     text = text,
                     style = MaterialTheme.typography.labelSmall,
                 )
+            }
+            if (failingReconcileCheckCount > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val indicatorModifier =
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .let { mod ->
+                            if (onFailingReconcileChecksClick != null) {
+                                mod.clickable(
+                                    role = Role.Button,
+                                    onClick = onFailingReconcileChecksClick,
+                                )
+                            } else {
+                                mod
+                            }
+                        }.background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = indicatorModifier,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text =
+                            pluralStringResource(
+                                Res.plurals.reconcile_checks_unmet_count,
+                                failingReconcileCheckCount,
+                                failingReconcileCheckCount,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.width(4.dp))

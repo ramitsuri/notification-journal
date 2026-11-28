@@ -11,6 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.cancel
 import notificationjournal.core.generated.resources.ok
@@ -74,6 +75,39 @@ fun ReconcileChecksWarningDialog(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    ReconcileChecksAlertDialog(
+        confirmButtonText = confirmButtonText,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        dismissButtonText = stringResource(Res.string.cancel),
+        content = content,
+    )
+}
+
+@Composable
+fun FailingReconcileChecksDialog(
+    failingChecks: List<ReconcileCheck>,
+    onDismiss: () -> Unit,
+) {
+    ReconcileChecksAlertDialog(
+        confirmButtonText = stringResource(Res.string.ok),
+        onConfirm = onDismiss,
+        onDismiss = onDismiss,
+    ) {
+        failingChecks.forEach { check ->
+            Text(text = "• ${check.summary()}")
+        }
+    }
+}
+
+@Composable
+private fun ReconcileChecksAlertDialog(
+    confirmButtonText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismissButtonText: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -93,10 +127,13 @@ fun ReconcileChecksWarningDialog(
                 Text(confirmButtonText)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.cancel))
-            }
-        },
+        dismissButton =
+            dismissButtonText?.let { text ->
+                {
+                    TextButton(onClick = onDismiss) {
+                        Text(text)
+                    }
+                }
+            },
     )
 }
