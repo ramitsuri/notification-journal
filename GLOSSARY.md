@@ -18,5 +18,5 @@ The collection of active Journal Entries for a single calendar date, organized b
 The act of finalizing a Day Group's entries once reviewed, removing that day from the active unreconciled queue.
 
 **Reconcile Check**:
-A user-configured expectation evaluated against a Day Group when reconciling, raising an overridable warning if not met.
+A user-configured expectation evaluated against a Day Group, surfaced live while viewing the day and as an overridable warning when reconciling.
 _Avoid_: Reconcile rule, category check, validation
