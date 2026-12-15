@@ -96,6 +96,93 @@ class DateTimeHelperKtTest {
         assertEquals("spam filter", replaceTimeWithTemplate("spam filter"))
     }
 
+    @Test
+    fun testFormatDaySubheader() {
+        val nowLocalDate = kotlinx.datetime.LocalDate(2024, 12, 11) // Wednesday
+
+        // Relative - Today (0)
+        val today =
+            formatDaySubheader(
+                toFormat = kotlinx.datetime.LocalDate(2024, 12, 11),
+                nowLocalDate = nowLocalDate,
+                monthNames = monthNames,
+                dayOfWeekNames = dayOfWeekNames,
+            )
+        assertEquals("Today", today.primary)
+        assertEquals("December 11", today.secondary)
+
+        // Relative - Yesterday (1)
+        val yesterday =
+            formatDaySubheader(
+                toFormat = kotlinx.datetime.LocalDate(2024, 12, 10),
+                nowLocalDate = nowLocalDate,
+                monthNames = monthNames,
+                dayOfWeekNames = dayOfWeekNames,
+            )
+        assertEquals("Yesterday", yesterday.primary)
+        assertEquals("December 10", yesterday.secondary)
+
+        // Relative - Tomorrow (-1)
+        val tomorrow =
+            formatDaySubheader(
+                toFormat = kotlinx.datetime.LocalDate(2024, 12, 12),
+                nowLocalDate = nowLocalDate,
+                monthNames = monthNames,
+                dayOfWeekNames = dayOfWeekNames,
+            )
+        assertEquals("Tomorrow", tomorrow.primary)
+        assertEquals("December 12", tomorrow.secondary)
+
+        // Non-relative - same year
+        val nonRelativeSameYear =
+            formatDaySubheader(
+                toFormat = kotlinx.datetime.LocalDate(2024, 12, 9),
+                nowLocalDate = nowLocalDate,
+                monthNames = monthNames,
+                dayOfWeekNames = dayOfWeekNames,
+            )
+        assertEquals("Monday", nonRelativeSameYear.primary)
+        assertEquals("December 9", nonRelativeSameYear.secondary)
+
+        // Non-relative - different year
+        val nonRelativeDiffYear =
+            formatDaySubheader(
+                toFormat = kotlinx.datetime.LocalDate(2023, 12, 9),
+                nowLocalDate = nowLocalDate,
+                monthNames = monthNames,
+                dayOfWeekNames = dayOfWeekNames,
+            )
+        assertEquals("Saturday", nonRelativeDiffYear.primary)
+        assertEquals("December 9 2023", nonRelativeDiffYear.secondary)
+    }
+
+    private val monthNames =
+        listOf(
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        )
+
+    private val dayOfWeekNames =
+        listOf(
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        )
+
     private fun assertFormattedEquals(expected: String) {
         assertEquals(expected, format())
     }

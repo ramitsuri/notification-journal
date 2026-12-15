@@ -1,8 +1,10 @@
 package com.ramitsuri.notificationjournal.core.ui.journalentryday
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,11 +15,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -39,10 +45,11 @@ import com.ramitsuri.notificationjournal.core.ui.components.Date
 import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
-import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
 import kotlinx.datetime.LocalDate
 import notificationjournal.core.generated.resources.Res
+import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.no_items
+import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -88,15 +95,53 @@ fun ViewJournalEntryDayScreen(
                     rememberTopAppBarState(),
                 )
 
-            Toolbar(
-                onBackClick = onBackClick,
+            CenterAlignedTopAppBar(
                 scrollBehavior = scrollBehavior,
+                colors =
+                    TopAppBarDefaults
+                        .topAppBarColors()
+                        .copy(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        ),
+                title = { },
+                navigationIcon = {
+                    Box(
+                        modifier =
+                            Modifier
+                                .padding(start = 12.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onBackClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(Res.string.back),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
                 actions = {
-                    Row {
-                        IconButton(onClick = { showDatePicker = true }) {
+                    Row(
+                        modifier = Modifier.padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable(onClick = { showDatePicker = true }),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = null,
+                                contentDescription = stringResource(Res.string.view_journal_entry_day),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
@@ -121,7 +166,7 @@ fun ViewJournalEntryDayScreen(
             } else {
                 JournalEntryDay(
                     dayGroup = state.dayGroup,
-                    tags = listOf(),
+                    tags = state.tags,
                     conflictCount = 0,
                     conflicts = listOf(),
                     scrollConnection = scrollBehavior.nestedScrollConnection,

@@ -44,7 +44,6 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -111,6 +110,7 @@ import notificationjournal.core.generated.resources.reconcile_anyway
 import notificationjournal.core.generated.resources.search
 import notificationjournal.core.generated.resources.settings
 import notificationjournal.core.generated.resources.sync_up
+import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.absoluteValue
@@ -286,6 +286,7 @@ fun JournalEntryScreen(
                 )
 
             Toolbar(
+                scrollBehavior = scrollBehavior,
                 showBackButton = showBackButton,
                 isConnected = state.isConnected,
                 notUploadedCount = state.notUploadedCount,
@@ -295,7 +296,6 @@ fun JournalEntryScreen(
                 onSettingsClicked = { onEntryScreenAction(EntryScreenAction.NavToSettings) },
                 onSearchClicked = { onEntryScreenAction(EntryScreenAction.NavToSearch) },
                 onResetReceiveHelper = { onEntryScreenAction(EntryScreenAction.ResetReceiveHelper) },
-                scrollBehavior = scrollBehavior,
             )
 
             VoiceNotesBanner(
@@ -571,97 +571,135 @@ private fun Toolbar(
     onSettingsClicked: () -> Unit,
     onSearchClicked: () -> Unit,
     onResetReceiveHelper: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     CenterAlignedTopAppBar(
+        scrollBehavior = scrollBehavior,
         colors =
             TopAppBarDefaults
-                .centerAlignedTopAppBarColors()
-                .copy(scrolledContainerColor = MaterialTheme.colorScheme.background),
+                .topAppBarColors()
+                .copy(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
         title = { },
         navigationIcon = {
             if (showBackButton) {
-                IconButton(
-                    onClick = onBackClick,
+                Box(
+                    modifier =
+                        Modifier
+                            .padding(start = 12.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onBackClick),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(Res.string.back),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         },
         actions = {
-            IconButton(
-                onClick = onViewByDate,
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .padding(4.dp),
+            Row(
+                modifier = Modifier.padding(end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.CalendarToday,
-                    contentDescription = null,
-                )
-            }
-            if (notUploadedCount > 0) {
                 Box(
                     modifier =
                         Modifier
-                            .height(48.dp)
-                            .padding(4.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onSyncClicked),
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onViewByDate),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.Center),
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = stringResource(Res.string.view_journal_entry_day),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (notUploadedCount > 0) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onSyncClicked)
+                                .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text("$notUploadedCount", style = MaterialTheme.typography.labelMedium)
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.sync_up),
-                            contentDescription = null,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "$notUploadedCount",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Icon(
+                                imageVector = vectorResource(Res.drawable.sync_up),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
-            }
-            IconButton(
-                onClick = onResetReceiveHelper,
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .padding(4.dp),
-            ) {
-                Icon(
-                    imageVector = if (isConnected) Icons.Outlined.Link else Icons.Outlined.LinkOff,
-                    contentDescription = null,
-                )
-            }
-            IconButton(
-                onClick = onSearchClicked,
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .padding(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(Res.string.search),
-                )
-            }
-            IconButton(
-                onClick = onSettingsClicked,
-                modifier =
-                    Modifier
-                        .size(48.dp)
-                        .padding(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = stringResource(Res.string.settings),
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onResetReceiveHelper),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isConnected) Icons.Outlined.Link else Icons.Outlined.LinkOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onSearchClicked),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(Res.string.search),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onSettingsClicked),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(Res.string.settings),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         },
-        scrollBehavior = scrollBehavior,
+        modifier = modifier,
     )
 }
 

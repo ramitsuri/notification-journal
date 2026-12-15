@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.model.DayGroup
+import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.toDayGroups
 import com.ramitsuri.notificationjournal.core.repository.JournalRepository
@@ -43,16 +44,18 @@ class ViewJournalEntryDayViewModel
                     combine(
                         repository.getForDateFlow(date),
                         contentForCopy,
-                    ) { entries, contentForCopy ->
+                        tagsDao.getAllFlow(),
+                    ) { entries, contentForCopy, tags ->
                         val dayGroup =
                             entries
                                 .toDayGroups(
-                                    tagsForSort = tagsDao.getAll().map { it.value },
+                                    tagsForSort = tags.map { it.value },
                                 ).firstOrNull()
                         ViewState(
                             dayGroup = dayGroup,
                             selectedDate = date,
                             contentForCopy = contentForCopy,
+                            tags = tags,
                             highlight =
                                 arg.entryId?.let { entryId ->
                                     val index = getEntryIndex(dayGroup, entryId)
@@ -111,4 +114,5 @@ data class ViewState(
     val selectedDate: LocalDate? = null,
     val contentForCopy: String = "",
     val highlight: EntryDayHighlight? = null,
+    val tags: List<Tag> = emptyList(),
 )

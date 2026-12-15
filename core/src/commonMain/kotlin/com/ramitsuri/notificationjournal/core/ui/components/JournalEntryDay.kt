@@ -1,7 +1,6 @@
 package com.ramitsuri.notificationjournal.core.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,17 +18,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowLeft
 import androidx.compose.material.icons.automirrored.filled.ArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardTab
+import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -42,14 +43,15 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -78,7 +79,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -89,18 +89,21 @@ import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.TagGroup
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.ui.theme.green
+import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.ui.theme.red
+import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
+import com.ramitsuri.notificationjournal.core.utils.daySubheader
 import com.ramitsuri.notificationjournal.core.utils.getDiffAsAnnotatedText
 import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import com.ramitsuri.notificationjournal.core.utils.monthDayHourMinute
 import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import notificationjournal.core.generated.resources.Res
-import notificationjournal.core.generated.resources.add_entry_content_description
+import notificationjournal.core.generated.resources.add_tag_format
 import notificationjournal.core.generated.resources.conflict_this_device
 import notificationjournal.core.generated.resources.conflicts
-import notificationjournal.core.generated.resources.conflicts_format
 import notificationjournal.core.generated.resources.copy
 import notificationjournal.core.generated.resources.delete
 import notificationjournal.core.generated.resources.duplicate
@@ -108,11 +111,8 @@ import notificationjournal.core.generated.resources.menu_content_description
 import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.notify
 import notificationjournal.core.generated.resources.previous_day
-import notificationjournal.core.generated.resources.reconcile_checks_unmet_count
 import notificationjournal.core.generated.resources.untagged
-import notificationjournal.core.generated.resources.untagged_format
 import notificationjournal.core.generated.resources.upload
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
 
@@ -134,23 +134,6 @@ fun JournalEntryDay(
     onFailingReconcileChecksClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val cornerRadius: Dp = 16.dp
-    val cornerRadiusSmall: Dp = 4.dp
-    val topShape =
-        RoundedCornerShape(
-            topStart = cornerRadius,
-            topEnd = cornerRadius,
-            bottomStart = cornerRadiusSmall,
-            bottomEnd = cornerRadiusSmall,
-        )
-    val bottomShape =
-        RoundedCornerShape(
-            topStart = cornerRadiusSmall,
-            topEnd = cornerRadiusSmall,
-            bottomStart = cornerRadius,
-            bottomEnd = cornerRadius,
-        )
-
     val lazyColumnState = rememberLazyListState(initialFirstVisibleItemIndex = entryDayHighlight?.index ?: 0)
     var highlightEntryId: String? by remember { mutableStateOf(null) }
     LaunchedEffect(entryDayHighlight) {
@@ -161,83 +144,179 @@ fun JournalEntryDay(
             highlightEntryId = null
         }
     }
-    HeaderItem(
-        headerText = dayMonthDate(toFormat = dayGroup.date),
-        untaggedCount = dayGroup.untaggedCount,
-        conflictCount = conflictCount,
-        failingReconcileCheckCount = failingReconcileCheckCount,
-        onFailingReconcileChecksClick = onFailingReconcileChecksClick,
-        allowReconcile = config.allowReconcile,
-        allowUpload = config.allowUpload,
-        onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
-        onUploadRequested = { onAction(DayGroupAction.UploadDayGroup) },
-    )
-    LazyColumn(
-        state = lazyColumnState,
-        modifier =
-            modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                    enabled = !showContent,
-                ).alpha(if (showContent) 1f else 0f)
-                .nestedScroll(scrollConnection)
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
+    Column(modifier = modifier.fillMaxSize()) {
+        HeaderItem(
+            date = dayGroup.date,
+            untaggedCount = dayGroup.untaggedCount,
+            conflictCount = conflictCount,
+            failingReconcileCheckCount = failingReconcileCheckCount,
+            onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+            allowReconcile = config.allowReconcile,
+            allowUpload = config.allowUpload,
+            onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
+            onUploadRequested = { onAction(DayGroupAction.UploadDayGroup) },
+        )
+        LazyColumn(
+            state = lazyColumnState,
+            contentPadding = PaddingValues(bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                        enabled = !showContent,
+                    ).alpha(if (showContent) 1f else 0f)
+                    .nestedScroll(scrollConnection)
+                    .padding(horizontal = 16.dp),
+        ) {
+            items(
+                count = dayGroup.tagGroups.size,
+                key = { index -> dayGroup.tagGroups[index].tag },
+            ) { index ->
+                val tagGroup = dayGroup.tagGroups[index]
+                TagGroupCard(
+                    tagGroup = tagGroup,
+                    tags = tags,
+                    date = dayGroup.date,
+                    config = config,
+                    showEmptyTags = showEmptyTags,
+                    showConflictDiffInline = showConflictDiffInline,
+                    allowNotify = allowNotify,
+                    conflicts = conflicts,
+                    highlightEntryId = highlightEntryId,
+                    onAction = onAction,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagGroupCard(
+    tagGroup: TagGroup,
+    tags: List<Tag>,
+    date: LocalDate,
+    config: JournalEntryDayConfig,
+    showEmptyTags: Boolean,
+    showConflictDiffInline: Boolean,
+    allowNotify: Boolean,
+    conflicts: List<EntryConflict>,
+    highlightEntryId: String?,
+    onAction: (DayGroupAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries = tagGroup.entries
+    val isUntagged = Tag.isNoTag(tagGroup.tag)
+    val palette = rememberTagPalette(tagGroup.tag, tags)
+
+    val showAddButton =
+        !isUntagged &&
+            (showEmptyTags || entries.isNotEmpty()) &&
+            config.allowAdd
+
+    if (!showEmptyTags && entries.isEmpty()) {
+        return
+    }
+
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        dayGroup.tagGroups.forEach { tagGroup ->
-            val entries = tagGroup.entries
-            val showAddButtonItem =
-                (showEmptyTags || entries.isNotEmpty()) &&
-                    tagGroup.tag != Tag.NO_TAG.value &&
-                    config.allowAdd
-            if (showEmptyTags || entries.isNotEmpty()) {
-                stickyHeader(key = dayGroup.date.toString().plus(tagGroup.tag)) {
-                    SubHeaderItem(
-                        tagGroup = tagGroup,
-                        tags = tags,
-                        allowTagMenu = config.allowTagMenu,
-                        onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(it)) },
-                        onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(it)) },
-                        onMoveToNextDayRequested = {
-                            onAction(DayGroupAction.MoveTagGroupToNextDay(it))
-                        },
-                        onMoveToPreviousDayRequested = {
-                            onAction(DayGroupAction.MoveTagGroupToPreviousDay(it))
-                        },
-                        onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(it)) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .background(color = MaterialTheme.colorScheme.background),
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isUntagged) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Default.LabelOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    } else {
+                        val tagIcon =
+                            remember(tagGroup.tag, tags) {
+                                tags.firstOrNull { it.value == tagGroup.tag }?.icon ?: Tag.DEFAULT_ICON
+                            }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.iconBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TagIcon(
+                                iconName = tagIcon,
+                                modifier = Modifier.size(18.dp),
+                                tint = palette.fgColor,
+                            )
+                        }
+                    }
+                    Text(
+                        text =
+                            if (isUntagged) {
+                                stringResource(Res.string.untagged)
+                            } else {
+                                tagGroup.tag
+                            },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+
+                if (isUntagged) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = entries.size.toString(),
+                            style = MaterialTheme.typography.monoMd,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                } else if (config.allowTagMenu && entries.isNotEmpty()) {
+                    var showMenu by remember { mutableStateOf(false) }
+                    SubHeaderItemMenu(
+                        showMenu = showMenu,
+                        onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
+                        onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
+                        onMenuButtonClicked = { showMenu = !showMenu },
+                        onMoveToNextDayRequested = { onAction(DayGroupAction.MoveTagGroupToNextDay(tagGroup)) },
+                        onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveTagGroupToPreviousDay(tagGroup)) },
+                        onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(tagGroup)) },
                     )
                 }
             }
-            items(
-                count = entries.size,
-                key = { index -> entries[index].id },
-            ) { index ->
-                val shape =
-                    when {
-                        entries.size == 1 && !showAddButtonItem -> {
-                            RoundedCornerShape(cornerRadius)
-                        }
 
-                        index == 0 -> {
-                            topShape
-                        }
-
-                        index == entries.lastIndex && !showAddButtonItem -> {
-                            bottomShape
-                        }
-
-                        else -> {
-                            RoundedCornerShape(cornerRadiusSmall)
-                        }
-                    }
-                val entry = entries[index]
+            entries.forEach { entry ->
                 ListItem(
                     item = entry,
                     highlight = highlightEntryId == entry.id,
@@ -247,29 +326,15 @@ fun JournalEntryDay(
                     onCopyRequested = { onAction(DayGroupAction.CopyEntry(entry)) },
                     onDeleteRequested = { onAction(DayGroupAction.DeleteEntry(entry)) },
                     onEditRequested = { onAction(DayGroupAction.EditEntry(entry)) },
-                    onMoveUpRequested = {
-                        onAction(DayGroupAction.MoveEntryUp(entry, tagGroup))
-                    },
-                    onMoveToTopRequested = {
-                        onAction(DayGroupAction.MoveEntryToTop(entry, tagGroup))
-                    },
-                    onMoveDownRequested = {
-                        onAction(DayGroupAction.MoveEntryDown(entry, tagGroup))
-                    },
-                    onMoveToBottomRequested = {
-                        onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup))
-                    },
+                    onMoveUpRequested = { onAction(DayGroupAction.MoveEntryUp(entry, tagGroup)) },
+                    onMoveToTopRequested = { onAction(DayGroupAction.MoveEntryToTop(entry, tagGroup)) },
+                    onMoveDownRequested = { onAction(DayGroupAction.MoveEntryDown(entry, tagGroup)) },
+                    onMoveToBottomRequested = { onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup)) },
                     tags = tags,
                     selectedTag = entry.tag,
                     onTagClicked = { onAction(DayGroupAction.EditTag(entry, it)) },
                     onMoveToNextDayRequested = { onAction(DayGroupAction.MoveEntryToNextDay(entry)) },
-                    onMoveToPreviousDayRequested = {
-                        onAction(
-                            DayGroupAction.MoveEntryToPreviousDay(
-                                entry,
-                            ),
-                        )
-                    },
+                    onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveEntryToPreviousDay(entry)) },
                     onDuplicateRequested = { onAction(DayGroupAction.DuplicateEntry(entry)) },
                     onUploadRequested = { onAction(DayGroupAction.UploadEntry(entry)) },
                     onConflictResolved = { onAction(DayGroupAction.ResolveConflict(entry, it)) },
@@ -277,9 +342,8 @@ fun JournalEntryDay(
                     showConflictDiffInline = showConflictDiffInline,
                     modifier =
                         Modifier
-                            .padding(horizontal = 12.dp)
                             .fillMaxWidth()
-                            .clip(shape)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .onKeyEvent {
                                 if (it.key == Key.E && it.type == KeyEventType.KeyUp) {
@@ -290,78 +354,48 @@ fun JournalEntryDay(
                                 }
                             },
                 )
-                HorizontalDivider(
-                    modifier = Modifier.fillMaxWidth(),
-                    thickness = 1.5.dp,
-                    color = MaterialTheme.colorScheme.background,
-                )
             }
-            if (showAddButtonItem) {
-                item {
-                    AddForTagButton(
-                        isAddTheOnlyItem = entries.isEmpty(),
-                        defaultBottomShape = bottomShape,
-                        onAddForTagButtonClick = {
-                            onAction(
-                                DayGroupAction.AddEntry(
-                                    dayGroup.date,
-                                    tagGroup.timeAfterLastEntry,
-                                    tagGroup.tag,
-                                ),
-                            )
-                        },
+
+            if (showAddButton) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable {
+                                onAction(
+                                    DayGroupAction.AddEntry(
+                                        date,
+                                        tagGroup.timeAfterLastEntry,
+                                        tagGroup.tag,
+                                    ),
+                                )
+                            }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = palette.fgColor,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(Res.string.add_tag_format, tagGroup.tag),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.fgColor,
                     )
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-        item {
-            Spacer(modifier = Modifier.height(96.dp))
-        }
-    }
-}
-
-@Composable
-private fun AddForTagButton(
-    isAddTheOnlyItem: Boolean,
-    defaultBottomShape: Shape,
-    onAddForTagButtonClick: () -> Unit,
-) {
-    val addButtonShape =
-        if (isAddTheOnlyItem) {
-            RoundedCornerShape(16.dp)
-        } else {
-            defaultBottomShape
-        }
-    Row(
-        modifier =
-            Modifier
-                .padding(horizontal = 12.dp)
-                .fillMaxWidth()
-                .clip(addButtonShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        IconButton(
-            onClick = onAddForTagButtonClick,
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .padding(4.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = stringResource(Res.string.add_entry_content_description),
-            )
         }
     }
 }
 
 @Composable
 private fun HeaderItem(
-    headerText: String,
+    date: LocalDate,
     untaggedCount: Int,
     conflictCount: Int,
     failingReconcileCheckCount: Int,
@@ -370,177 +404,160 @@ private fun HeaderItem(
     allowUpload: Boolean,
     onReconcileRequested: () -> Unit,
     onUploadRequested: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Box(
+    val dateSubheader = daySubheader(toFormat = date)
+    Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .background(color = MaterialTheme.colorScheme.background)
-                .padding(horizontal = 8.dp)
-                .padding(bottom = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier =
-                Modifier
-                    .padding(8.dp)
-                    .align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = headerText,
-                style = MaterialTheme.typography.bodyLarge,
+                text = dateSubheader.primary,
+                style = MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            val text =
-                buildString {
-                    if (untaggedCount > 0) {
-                        append(
-                            stringResource(
-                                Res.string.untagged_format,
-                                untaggedCount,
-                            ),
-                        )
-                    }
-                    if (conflictCount > 0) {
-                        if (isNotEmpty()) {
-                            append(", ")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = dateSubheader.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (untaggedCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Default.LabelOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = untaggedCount.toString(),
+                                style = MaterialTheme.typography.monoMd,
+                            )
                         }
-                        append(
-                            stringResource(
-                                Res.string.conflicts_format,
-                                conflictCount,
-                            ),
-                        )
                     }
                 }
-            if (text.isNotEmpty()) {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            if (failingReconcileCheckCount > 0) {
-                Spacer(modifier = Modifier.height(4.dp))
-                val indicatorModifier =
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .let { mod ->
-                            if (onFailingReconcileChecksClick != null) {
-                                mod.clickable(
-                                    role = Role.Button,
-                                    onClick = onFailingReconcileChecksClick,
-                                )
-                            } else {
-                                mod
-                            }
-                        }.background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = indicatorModifier,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.WarningAmber,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text =
-                            pluralStringResource(
-                                Res.plurals.reconcile_checks_unmet_count,
-                                failingReconcileCheckCount,
-                                failingReconcileCheckCount,
+                if (conflictCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = CircleShape,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Error,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = conflictCount.toString(),
+                                style = MaterialTheme.typography.monoMd,
+                            )
+                        }
+                    }
+                }
+                if (failingReconcileCheckCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = CircleShape,
+                        modifier =
+                            Modifier.then(
+                                if (onFailingReconcileChecksClick != null) {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClick = onFailingReconcileChecksClick,
+                                        )
+                                } else {
+                                    Modifier
+                                },
                             ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WarningAmber,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = failingReconcileCheckCount.toString(),
+                                style = MaterialTheme.typography.monoMd,
+                            )
+                        }
+                    }
                 }
             }
         }
-        Spacer(modifier = Modifier.width(4.dp))
-        Row(modifier = Modifier.align(Alignment.CenterEnd)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (allowUpload) {
-                IconButton(
-                    onClick = onUploadRequested,
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onUploadRequested),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Sync,
                         contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
             if (allowReconcile) {
-                IconButton(
-                    onClick = onReconcileRequested,
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .clickable(onClick = onReconcileRequested),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SubHeaderItem(
-    tagGroup: TagGroup,
-    tags: List<Tag> = emptyList(),
-    allowTagMenu: Boolean,
-    onCopyRequested: (TagGroup) -> Unit,
-    onDeleteRequested: (TagGroup) -> Unit,
-    onMoveToNextDayRequested: (TagGroup) -> Unit,
-    onMoveToPreviousDayRequested: (TagGroup) -> Unit,
-    onUploadRequested: (TagGroup) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.sizeIn(minHeight = 48.dp),
-    ) {
-        var showMenu by remember { mutableStateOf(false) }
-        Spacer(modifier = Modifier.width(12.dp))
-        val tagIcon =
-            remember(tagGroup.tag, tags) {
-                tags.firstOrNull { it.value == tagGroup.tag }?.icon ?: Tag.DEFAULT_ICON
-            }
-        TagIcon(
-            iconName = tagIcon,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text =
-                if (tagGroup.tag == Tag.NO_TAG.value) {
-                    stringResource(Res.string.untagged)
-                } else {
-                    tagGroup.tag
-                },
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (allowTagMenu && tagGroup.entries.isNotEmpty()) {
-            SubHeaderItemMenu(
-                showMenu = showMenu,
-                onCopyRequested = { onCopyRequested(tagGroup) },
-                onDeleteRequested = { onDeleteRequested(tagGroup) },
-                onMenuButtonClicked = { showMenu = !showMenu },
-                onMoveToNextDayRequested = { onMoveToNextDayRequested(tagGroup) },
-                onMoveToPreviousDayRequested = { onMoveToPreviousDayRequested(tagGroup) },
-                onUploadRequested = { onUploadRequested(tagGroup) },
-            )
         }
     }
 }
@@ -574,10 +591,7 @@ private fun ListItem(
     var showDetails by remember { mutableStateOf(false) }
     var showConflictResolutionDialog by remember { mutableStateOf(false) }
     val highlightColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-    val mutableInteractionSource =
-        remember {
-            MutableInteractionSource()
-        }
+    val mutableInteractionSource = remember { MutableInteractionSource() }
     var isPressed by remember { mutableStateOf(false) }
     LaunchedEffect(isPressed) {
         if (isPressed) {
@@ -609,7 +623,7 @@ private fun ListItem(
             modifier =
                 Modifier
                     .weight(1f)
-                    .padding(16.dp),
+                    .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -623,7 +637,7 @@ private fun ListItem(
                 onClick = { showConflictResolutionDialog = true },
                 modifier =
                     Modifier
-                        .size(48.dp)
+                        .size(40.dp)
                         .padding(4.dp),
             ) {
                 Icon(
@@ -688,12 +702,18 @@ private fun ConflictResolutionDialog(
                     dismissOnClickOutside = true,
                 ),
         ) {
-            Card {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+            ) {
                 Column(
                     modifier =
                         Modifier
                             .fillMaxWidth(0.9f)
-                            .padding(16.dp)
+                            .padding(20.dp)
                             .verticalScroll(rememberScrollState()),
                 ) {
                     EntryConflictView(
@@ -765,12 +785,10 @@ private fun EntryConflictView(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onClick)
-                .border(
-                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    RoundedCornerShape(8.dp),
-                ).padding(8.dp),
+                .padding(12.dp),
     ) {
         Text(device, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(4.dp))
@@ -827,7 +845,6 @@ private fun DetailsDialog(
     onDismiss: () -> Unit,
     onNotifyTimePicked: (Duration) -> Unit,
 ) {
-    // The view needs to be focussed for it to receive keyboard events
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(showDetails, focusRequester) {
         if (showDetails) {
@@ -852,12 +869,18 @@ private fun DetailsDialog(
                     dismissOnClickOutside = true,
                 ),
         ) {
-            Card {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+            ) {
                 Column(
                     modifier =
                         Modifier
                             .fillMaxWidth(0.9f)
-                            .padding(16.dp)
+                            .padding(20.dp)
                             .focusRequester(focusRequester)
                             .onKeyEvent {
                                 if (it.key == Key.E && it.type == KeyEventType.KeyUp && allowEdits) {
@@ -875,26 +898,32 @@ private fun DetailsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         if (allowEdits) {
-                            OutlinedIconButton(
-                                onClick = onMoveToPreviousDayRequested,
+                            Box(
                                 modifier =
                                     Modifier
-                                        .size(48.dp)
-                                        .padding(4.dp),
-                                shape = RoundedCornerShape(16.dp),
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .clickable(onClick = onMoveToPreviousDayRequested),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowLeft,
                                     contentDescription = stringResource(Res.string.previous_day),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
+                        } else {
+                            Spacer(modifier = Modifier.size(40.dp))
                         }
                         Text(
-                            if (showDate) {
-                                dayMonthDate(toFormat = time.date)
-                            } else {
-                                hourMinute(toFormat = time.time)
-                            },
+                            text =
+                                if (showDate) {
+                                    dayMonthDate(toFormat = time.date)
+                                } else {
+                                    hourMinute(toFormat = time.time)
+                                },
+                            style = MaterialTheme.typography.titleMedium,
                             modifier =
                                 Modifier
                                     .clickable {
@@ -902,19 +931,23 @@ private fun DetailsDialog(
                                     }.padding(8.dp),
                         )
                         if (allowEdits) {
-                            OutlinedIconButton(
-                                onClick = onMoveToNextDayRequested,
+                            Box(
                                 modifier =
                                     Modifier
-                                        .size(48.dp)
-                                        .padding(4.dp),
-                                shape = RoundedCornerShape(16.dp),
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .clickable(onClick = onMoveToNextDayRequested),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowRight,
                                     contentDescription = stringResource(Res.string.next_day),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
+                        } else {
+                            Spacer(modifier = Modifier.size(40.dp))
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
@@ -922,43 +955,73 @@ private fun DetailsDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickable(
                                     enabled = allowEdits,
                                     onClick = {
                                         onDismiss()
                                         onEditRequested()
                                     },
-                                ).padding(vertical = 16.dp),
+                                ).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = text,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         if (allowNotify) {
                             NotifyButton(onNotifyTimePicked = onNotifyTimePicked)
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tags.forEach {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tags.forEach { tag ->
+                            val palette = rememberTagPalette(tag.value, tags)
+                            val isSelected = tag.value == selectedTag
                             FilterChip(
                                 enabled = allowEdits,
-                                selected = it.value == selectedTag,
+                                selected = isSelected,
                                 onClick = {
-                                    onTagClicked(it.value)
+                                    onTagClicked(tag.value)
                                     onDismiss()
                                 },
-                                label = { Text(text = it.value) },
-                                leadingIcon = {
-                                    TagIcon(
-                                        iconName = it.icon ?: Tag.DEFAULT_ICON,
-                                        modifier = Modifier.size(18.dp),
+                                label = {
+                                    val textColor =
+                                        if (isSelected) {
+                                            palette.fgColor
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    Text(
+                                        text = tag.value,
+                                        color = textColor,
                                     )
                                 },
+                                leadingIcon = {
+                                    TagIcon(
+                                        iconName = tag.icon ?: Tag.DEFAULT_ICON,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = palette.fgColor,
+                                    )
+                                },
+                                shape = CircleShape,
+                                colors =
+                                    FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        selectedContainerColor = palette.containerBg,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        selectedLabelColor = palette.fgColor,
+                                        iconColor = palette.fgColor,
+                                        selectedLeadingIconColor = palette.fgColor,
+                                    ),
+                                border = null,
                             )
                         }
                     }
@@ -1159,15 +1222,19 @@ private fun SubHeaderItemMenu(
     onUploadRequested: () -> Unit,
 ) {
     Box {
-        IconButton(
-            onClick = onMenuButtonClicked,
+        Box(
             modifier =
                 Modifier
-                    .size(48.dp),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMenuButtonClicked),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = stringResource(Res.string.menu_content_description),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DropdownMenu(

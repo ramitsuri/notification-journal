@@ -8,6 +8,7 @@
     <string name="back">Back</string>
     <string name="settings">Settings</string>
     <string name="untagged">Untagged</string>
+    <string name="add_tag_format">Add %1$s</string>
     <string name="add_entry_content_description">Add</string>
     <string name="add_entry_save_and_add_another">Add another</string>
     <string name="add_entry_save">Save</string>

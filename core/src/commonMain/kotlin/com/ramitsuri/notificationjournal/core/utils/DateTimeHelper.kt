@@ -143,19 +143,21 @@ fun dayMonthDate(
     }
 }
 
-@Composable
-fun monthDateYear(
+data class DateSubheader(
+    val primary: String,
+    val secondary: String,
+)
+
+fun monthDateYearInternal(
     toFormat: LocalDate,
-    now: Instant = Clock.System.now(),
-    timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    nowLocalDate: LocalDate,
+    monthNames: List<String>,
 ): String {
-    val nowLocalDate = now.toLocalDateTime(timeZone).date
     val format =
         LocalDateTime.Format {
             monthName(MonthNames(monthNames))
             char(' ')
-            dayOfMonth()
+            dayOfMonth(padding = Padding.NONE)
             if (nowLocalDate.year != toFormat.year) {
                 char(' ')
                 year()
@@ -166,10 +168,9 @@ fun monthDateYear(
         .format(format)
 }
 
-@Composable
-fun dayOfWeek(
+fun dayOfWeekInternal(
     toFormat: LocalDate,
-    dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
+    dayOfWeekNames: List<String>,
 ): String {
     val format =
         LocalDateTime.Format {
@@ -179,6 +180,98 @@ fun dayOfWeek(
         .atTime(hour = 0, minute = 0)
         .format(format)
 }
+
+fun formatDaySubheader(
+    toFormat: LocalDate,
+    nowLocalDate: LocalDate,
+    monthNames: List<String>,
+    dayOfWeekNames: List<String>,
+    todayString: String = "Today",
+    yesterdayString: String = "Yesterday",
+    tomorrowString: String = "Tomorrow",
+): DateSubheader {
+    val daysBetweenNowAndToFormat = toFormat.daysUntil(nowLocalDate)
+    val dayOfWeekStr = dayOfWeekInternal(toFormat, dayOfWeekNames)
+    val monthDateYearStr = monthDateYearInternal(toFormat, nowLocalDate, monthNames)
+
+    return when (daysBetweenNowAndToFormat) {
+        0 -> {
+            DateSubheader(
+                primary = todayString,
+                secondary = monthDateYearStr,
+            )
+        }
+
+        1 -> {
+            DateSubheader(
+                primary = yesterdayString,
+                secondary = monthDateYearStr,
+            )
+        }
+
+        -1 -> {
+            DateSubheader(
+                primary = tomorrowString,
+                secondary = monthDateYearStr,
+            )
+        }
+
+        else -> {
+            DateSubheader(
+                primary = dayOfWeekStr,
+                secondary = monthDateYearStr,
+            )
+        }
+    }
+}
+
+@Composable
+fun daySubheader(
+    toFormat: LocalDate,
+    now: Instant = Clock.System.now(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
+    todayString: String = stringResource(Res.string.today),
+    yesterdayString: String = stringResource(Res.string.yesterday),
+    tomorrowString: String = stringResource(Res.string.tomorrow),
+): DateSubheader {
+    val nowLocalDate = now.toLocalDateTime(timeZone).date
+    return formatDaySubheader(
+        toFormat = toFormat,
+        nowLocalDate = nowLocalDate,
+        monthNames = monthNames,
+        dayOfWeekNames = dayOfWeekNames,
+        todayString = todayString,
+        yesterdayString = yesterdayString,
+        tomorrowString = tomorrowString,
+    )
+}
+
+@Composable
+fun monthDateYear(
+    toFormat: LocalDate,
+    now: Instant = Clock.System.now(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+): String {
+    val nowLocalDate = now.toLocalDateTime(timeZone).date
+    return monthDateYearInternal(
+        toFormat = toFormat,
+        nowLocalDate = nowLocalDate,
+        monthNames = monthNames,
+    )
+}
+
+@Composable
+fun dayOfWeek(
+    toFormat: LocalDate,
+    dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
+): String =
+    dayOfWeekInternal(
+        toFormat = toFormat,
+        dayOfWeekNames = dayOfWeekNames,
+    )
 
 // 4:45pm
 @Composable
