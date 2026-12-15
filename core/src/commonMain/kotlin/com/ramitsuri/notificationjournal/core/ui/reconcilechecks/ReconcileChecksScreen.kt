@@ -23,12 +23,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckMatchType
 import com.ramitsuri.notificationjournal.core.model.Tag
+import com.ramitsuri.notificationjournal.core.ui.components.TagChip
 import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
 import kotlinx.datetime.DayOfWeek
 import notificationjournal.core.generated.resources.Res
@@ -123,6 +129,9 @@ fun ReconcileChecksScreen(
                     Modifier
                         .navigationBarsPadding()
                         .padding(bottom = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 onClick = onAddRequested,
             ) {
                 Icon(
@@ -213,9 +222,10 @@ private fun ReconcileCheckListItem(
     var showMenu by remember { mutableStateOf(false) }
     Card(
         onClick = onEditRequested,
+        shape = RoundedCornerShape(20.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
     ) {
         Row(
@@ -329,13 +339,19 @@ private fun AddEditReconcileCheckDialog(
                 dismissOnClickOutside = false,
             ),
     ) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+        ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth(0.9f)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(20.dp),
             ) {
                 Text(
                     text =
@@ -362,12 +378,16 @@ private fun AddEditReconcileCheckDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         availableTags.forEach { tag ->
-                            FilterChip(
+                            TagChip(
+                                tagValue = tag.value,
                                 selected = tag.value == editorState.selectedTag,
                                 onClick = { onTagSelected(tag.value) },
-                                label = { Text(text = tag.value) },
+                                orderedTags = availableTags,
                             )
                         }
                     }
@@ -388,12 +408,16 @@ private fun AddEditReconcileCheckDialog(
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     DayOfWeek.entries.forEach { day ->
                         FilterChip(
                             selected = day in editorState.daysOfWeek,
                             onClick = { onDayToggled(day) },
                             label = { Text(text = dayShortNames.getOrElse(day.ordinal) { day.name }) },
+                            shape = CircleShape,
                         )
                     }
                 }
@@ -412,12 +436,16 @@ private fun AddEditReconcileCheckDialog(
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ReconcileCheckMatchType.entries.forEach { matchType ->
                         FilterChip(
                             selected = editorState.matchType == matchType,
                             onClick = { onMatchTypeSelected(matchType) },
                             label = { Text(text = stringResource(matchType.labelRes())) },
+                            shape = CircleShape,
                         )
                     }
                 }
@@ -448,6 +476,14 @@ private fun AddEditReconcileCheckDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(queryLabel) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                            ),
                     )
                 }
 
@@ -456,13 +492,17 @@ private fun AddEditReconcileCheckDialog(
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    TextButton(onClick = onNegativeClick) {
+                    TextButton(
+                        onClick = onNegativeClick,
+                        shape = CircleShape,
+                    ) {
                         Text(text = stringResource(Res.string.cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
+                    Button(
                         enabled = canSave,
                         onClick = onPositiveClick,
+                        shape = CircleShape,
                     ) {
                         Text(text = stringResource(Res.string.ok))
                     }

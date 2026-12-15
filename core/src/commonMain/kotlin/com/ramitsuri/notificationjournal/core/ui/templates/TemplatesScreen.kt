@@ -1,5 +1,7 @@
 package com.ramitsuri.notificationjournal.core.ui.templates
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,16 +35,17 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,8 +58,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,6 +71,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
+import com.ramitsuri.notificationjournal.core.ui.components.TagChip
 import kotlinx.coroutines.delay
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.add_entry_content_description
@@ -129,6 +137,9 @@ fun TemplatesScreen(
             if (state.canAddMore) {
                 FloatingActionButton(
                     modifier = Modifier.padding(bottom = 32.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     onClick = {
                         showDialog = true
                         onAddRequested()
@@ -227,27 +238,41 @@ private fun TopRow(
     onSyncClicked: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onBack,
+        Box(
+            modifier =
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(Res.string.back),
+                modifier = Modifier.size(20.dp),
             )
         }
-        IconButton(
-            onClick = onSyncClicked,
+        Box(
             modifier =
                 Modifier
-                    .size(48.dp)
-                    .padding(4.dp),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onSyncClicked),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Sync,
                 contentDescription = stringResource(Res.string.settings_upload_title),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -287,9 +312,10 @@ private fun ListItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Card(
+        shape = RoundedCornerShape(20.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
     ) {
         Row(
@@ -405,12 +431,18 @@ private fun AddEditTemplateDialog(
                 dismissOnClickOutside = false,
             ),
     ) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+        ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth(0.9f)
-                        .padding(16.dp),
+                        .padding(20.dp),
             ) {
                 LaunchedEffect(focusRequester) {
                     if (showKeyboard) {
@@ -468,14 +500,16 @@ private fun AddEditTemplateDialog(
                     label = stringResource(Res.string.short_display_text),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tags.forEach {
-                        FilterChip(
-                            selected = it.value == selectedTag,
-                            onClick = {
-                                onTagClicked(it.value)
-                            },
-                            label = { Text(text = it.value) },
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tags.forEach { tag ->
+                        TagChip(
+                            tagValue = tag.value,
+                            selected = tag.value == selectedTag,
+                            onClick = { onTagClicked(tag.value) },
+                            orderedTags = tags,
                         )
                     }
                 }
@@ -484,13 +518,17 @@ private fun AddEditTemplateDialog(
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    TextButton(onClick = onNegativeClick) {
+                    TextButton(
+                        onClick = onNegativeClick,
+                        shape = CircleShape,
+                    ) {
                         Text(text = stringResource(Res.string.cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(
+                    Button(
                         enabled = canSave,
                         onClick = onPositiveClick,
+                        shape = CircleShape,
                     ) {
                         Text(text = stringResource(Res.string.ok))
                     }
@@ -520,5 +558,13 @@ private fun TextField(
         maxLines = 1,
         modifier = modifier,
         label = { Text(label) },
+        shape = RoundedCornerShape(16.dp),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+            ),
     )
 }

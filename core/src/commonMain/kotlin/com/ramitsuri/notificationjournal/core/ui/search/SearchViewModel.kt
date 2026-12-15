@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.model.SortOrder
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
@@ -22,6 +23,7 @@ class SearchViewModel
     @Inject
     constructor(
         private val repository: JournalRepository,
+        private val tagsDao: TagsDao,
     ) : ViewModel() {
         private val tagSelections: MutableStateFlow<List<String>> = MutableStateFlow(listOf())
         private val searchTextState = TextFieldState()
@@ -36,13 +38,14 @@ class SearchViewModel
             com.ramitsuri.notificationjournal.core.utils
                 .combine(
                     repository.getEntryTags().map { tags -> tags.filter { !Tag.isNoTag(it) } },
+                    tagsDao.getAllFlow(),
                     tagSelections,
                     snapshotFlow { searchTextState.text.toString() }.debounce(300),
                     startDateFlow,
                     endDateFlow,
                     isExactMatchFlow,
                     sortOrderFlow,
-                ) { entryTags, selections, searchText, startDate, endDate, isExactMatch, sortOrder ->
+                ) { entryTags, allTags, selections, searchText, startDate, endDate, isExactMatch, sortOrder ->
                     if (initialSelectionForTags && selections.isEmpty()) {
                         tagSelections.update { entryTags }
                     }
@@ -76,6 +79,7 @@ class SearchViewModel
                     ViewState(
                         searchTextState = searchTextState,
                         tags = entryTags.map { ViewState.Tag(it, it in selections) },
+                        allTags = allTags,
                         results = results,
                         startDate = startDate,
                         endDate = endDate,
@@ -135,7 +139,8 @@ class SearchViewModel
 
 data class ViewState(
     val searchTextState: TextFieldState = TextFieldState(),
-    val tags: List<ViewState.Tag> = listOf(),
+    val tags: List<Tag> = listOf(),
+    val allTags: List<com.ramitsuri.notificationjournal.core.model.Tag> = listOf(),
     val results: List<JournalEntry> = listOf(),
     val startDate: LocalDate? = null,
     val endDate: LocalDate? = null,

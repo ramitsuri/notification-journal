@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardElevation
@@ -80,6 +82,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.DraggableItem
 import com.ramitsuri.notificationjournal.core.ui.components.TagIcon
 import com.ramitsuri.notificationjournal.core.ui.components.dragContainer
 import com.ramitsuri.notificationjournal.core.ui.components.rememberDragDropState
+import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
 import kotlinx.coroutines.delay
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.add_entry_content_description
@@ -149,6 +152,9 @@ fun TagsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 modifier = Modifier.padding(bottom = 32.dp),
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 onClick = {
                     showDialog = true
                     onAddRequested()
@@ -226,27 +232,41 @@ private fun TopRow(
     onSyncClicked: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onBack,
+        Box(
+            modifier =
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(Res.string.back),
+                modifier = Modifier.size(20.dp),
             )
         }
-        IconButton(
-            onClick = onSyncClicked,
+        Box(
             modifier =
                 Modifier
-                    .size(48.dp)
-                    .padding(4.dp),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onSyncClicked),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Sync,
                 contentDescription = stringResource(Res.string.settings_upload_title),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -277,6 +297,7 @@ private fun List(
                 val elevation by animateDpAsState(if (isDragging) 4.dp else 1.dp, label = "")
                 ListItem(
                     item = item,
+                    orderedTags = tags,
                     isDefault = item.value == defaultTag,
                     elevation = CardDefaults.cardElevation(defaultElevation = elevation),
                     onEditRequested = onEditRequested,
@@ -294,6 +315,7 @@ private fun List(
 @Composable
 private fun ListItem(
     item: Tag,
+    orderedTags: List<Tag>,
     isDefault: Boolean,
     elevation: CardElevation,
     onEditRequested: (Tag) -> Unit,
@@ -301,11 +323,13 @@ private fun ListItem(
     onSetAsDefaultRequested: (Tag?) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val palette = rememberTagPalette(tagValue = item.value, orderedTags = orderedTags)
     Card(
         elevation = elevation,
+        shape = RoundedCornerShape(20.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
     ) {
         Row(
@@ -315,10 +339,21 @@ private fun ListItem(
                 Modifier
                     .padding(8.dp),
         ) {
-            TagIcon(
-                iconName = item.icon ?: Tag.DEFAULT_ICON,
-                modifier = Modifier.padding(start = 8.dp).size(24.dp),
-            )
+            Box(
+                modifier =
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(palette.iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                TagIcon(
+                    iconName = item.icon ?: Tag.DEFAULT_ICON,
+                    tint = palette.fgColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Text(
                 text = item.value,
                 style = MaterialTheme.typography.bodyLarge,
@@ -433,12 +468,18 @@ private fun AddEditTagDialog(
                 dismissOnClickOutside = false,
             ),
     ) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+        ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth(0.9f)
-                        .padding(16.dp),
+                        .padding(20.dp),
             ) {
                 LaunchedEffect(focusRequester) {
                     if (showKeyboard) {
@@ -470,14 +511,10 @@ private fun AddEditTagDialog(
                         Box(
                             modifier =
                                 Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .border(
-                                        BorderStroke(
-                                            1.dp,
-                                            SolidColor(MaterialTheme.colorScheme.outline),
-                                        ),
-                                        RoundedCornerShape(5.dp),
-                                    ).padding(8.dp),
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             innerTextField()
                         }
@@ -551,13 +588,17 @@ private fun AddEditTagDialog(
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    TextButton(onClick = {
-                        onNegativeClick()
-                    }) {
+                    TextButton(
+                        onClick = onNegativeClick,
+                        shape = CircleShape,
+                    ) {
                         Text(text = stringResource(Res.string.cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(onClick = onPositiveClick) {
+                    Button(
+                        onClick = onPositiveClick,
+                        shape = CircleShape,
+                    ) {
                         Text(text = stringResource(Res.string.ok))
                     }
                 }

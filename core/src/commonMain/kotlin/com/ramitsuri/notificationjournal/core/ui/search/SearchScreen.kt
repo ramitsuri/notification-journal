@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -77,8 +78,8 @@ import com.ramitsuri.notificationjournal.core.model.SortOrder
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.ui.components.Date
+import com.ramitsuri.notificationjournal.core.ui.components.TagChip
 import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
-import com.ramitsuri.notificationjournal.core.ui.fullBorder
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDateWithYear
 import kotlinx.coroutines.delay
@@ -158,6 +159,7 @@ fun SearchScreen(
                     onExactMatchToggled = onExactMatchToggled,
                     onSortOrderChanged = onSortOrderChanged,
                     tags = state.tags,
+                    allTags = state.allTags,
                     onTagClicked = onTagClicked,
                     onSelectAllTagsClicked = onSelectAllTagsClicked,
                     onUnselectAllTagsClicked = onUnselectAllTagsClicked,
@@ -203,6 +205,7 @@ private fun FilterControlsRow(
     onExactMatchToggled: (Boolean) -> Unit,
     onSortOrderChanged: (SortOrder) -> Unit,
     tags: List<ViewState.Tag>,
+    allTags: List<Tag>,
     onTagClicked: (String) -> Unit,
     onSelectAllTagsClicked: () -> Unit,
     onUnselectAllTagsClicked: () -> Unit,
@@ -217,10 +220,16 @@ private fun FilterControlsRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            TextButton(onClick = { showStartDatePicker = true }) {
+            TextButton(
+                onClick = { showStartDatePicker = true },
+                shape = CircleShape,
+            ) {
                 Text(startDate?.let { dayMonthDate(it) } ?: stringResource(Res.string.search_start_date))
             }
-            TextButton(onClick = { showEndDatePicker = true }) {
+            TextButton(
+                onClick = { showEndDatePicker = true },
+                shape = CircleShape,
+            ) {
                 Text(endDate?.let { dayMonthDate(it) } ?: stringResource(Res.string.search_end_date))
             }
         }
@@ -240,7 +249,10 @@ private fun FilterControlsRow(
             }
 
             Box {
-                TextButton(onClick = { showSortOrderMenu = true }) {
+                TextButton(
+                    onClick = { showSortOrderMenu = true },
+                    shape = CircleShape,
+                ) {
                     Text(sortOrder.toString())
                     Icon(
                         imageVector = if (showSortOrderMenu) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
@@ -269,18 +281,20 @@ private fun FilterControlsRow(
             Column(
                 modifier =
                     Modifier
-                        .fillMaxHeight(0.3f) // Limit height for scrollable tags area
+                        .fillMaxHeight(0.3f)
                         .verticalScroll(rememberScrollState()),
             ) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
                     tags.forEach { tag ->
-                        FilterChip(
+                        TagChip(
+                            tagValue = tag.value,
                             selected = tag.selected,
                             onClick = { onTagClicked(tag.value) },
-                            label = { Text(text = tag.value) },
+                            orderedTags = allTags,
                         )
                     }
                 }
@@ -289,14 +303,20 @@ private fun FilterControlsRow(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
-                TextButton(onClick = onSelectAllTagsClicked) {
+                TextButton(
+                    onClick = onSelectAllTagsClicked,
+                    shape = CircleShape,
+                ) {
                     Text(
                         text = stringResource(Res.string.search_select_all),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 Spacer(modifier = Modifier.width(16.dp))
-                TextButton(onClick = onUnselectAllTagsClicked) {
+                TextButton(
+                    onClick = onUnselectAllTagsClicked,
+                    shape = CircleShape,
+                ) {
                     Text(
                         text = stringResource(Res.string.search_unselect_all),
                         style = MaterialTheme.typography.bodyMedium,
@@ -406,24 +426,45 @@ private fun SearchRow(
                     singleLine = true,
                     enabled = true,
                     interactionSource = interactionSource,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
                     container = {
                         OutlinedTextFieldDefaults.Container(
                             enabled = true,
                             isError = false,
                             interactionSource = interactionSource,
+                            shape = RoundedCornerShape(16.dp),
+                            colors =
+                                OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                ),
                         )
                     },
                 )
             },
         )
         Spacer(modifier = Modifier.width(8.dp))
-        IconButton(
-            onClick = onToggleFilters,
-            modifier = Modifier.size(48.dp),
+        Box(
+            modifier =
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onToggleFilters),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Default.Tune,
                 contentDescription = "Toggle Filters",
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -492,7 +533,7 @@ private fun SearchItem(journalEntry: JournalEntry) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .fullBorder(1.dp, MaterialTheme.colorScheme.outline, 16.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
