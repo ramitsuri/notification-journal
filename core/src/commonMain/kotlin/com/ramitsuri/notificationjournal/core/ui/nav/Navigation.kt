@@ -393,9 +393,11 @@ fun NavGraph(
                 val viewModel: SettingsViewModel =
                     viewModel(factory = viewModelFactory { navFactories.settingsViewModel })
                 val viewState by viewModel.state.collectAsStateWithLifecycle()
-                val currentWorkBridgeState by (workBridgeState ?: remember {
-                    MutableStateFlow(WorkBridgeController.State.Stopped)
-                }).collectAsStateWithLifecycle()
+                val currentWorkBridgeState by (
+                    workBridgeState ?: remember {
+                        MutableStateFlow(WorkBridgeController.State.Stopped)
+                    }
+                ).collectAsStateWithLifecycle()
                 SettingsScreen(
                     state = viewState,
                     onBack = { navigator.goBack() },

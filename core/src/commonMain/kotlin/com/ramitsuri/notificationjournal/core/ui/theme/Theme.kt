@@ -2,25 +2,9 @@ package com.ramitsuri.notificationjournal.core.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.ramitsuri.notificationjournal.core.utils.isDarkMode
-
-private val darkColorScheme =
-    darkColorScheme(
-        primary = Purple80,
-        secondary = PurpleGrey80,
-        tertiary = Pink80,
-    )
-
-private val lightColorScheme =
-    lightColorScheme(
-        primary = Purple40,
-        secondary = PurpleGrey40,
-        tertiary = Pink40,
-    )
 
 @Composable
 fun NotificationJournalTheme(
@@ -30,14 +14,15 @@ fun NotificationJournalTheme(
 ) {
     val colorScheme =
         if (isDarkMode()) {
-            dynamicDarkColorScheme ?: darkColorScheme
+            dynamicDarkColorScheme ?: DarkColorScheme
         } else {
-            dynamicLightColorScheme ?: lightColorScheme
+            dynamicLightColorScheme ?: LightColorScheme
         }
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = getTypography(),
+        shapes = Shapes,
         content = content,
     )
 }

@@ -267,7 +267,8 @@ fun SettingsScreen(
                                         stringResource(Res.string.settings_work_mac_connecting, endpoint)
 
                                     is WorkBridgeController.State.Stopped,
-                                    is WorkBridgeController.State.Idle ->
+                                    is WorkBridgeController.State.Idle,
+                                    ->
                                         stringResource(Res.string.settings_work_mac_stopped, endpoint)
                                 }
                             }
@@ -954,7 +955,8 @@ private fun WorkMacDialog(
                                 "Connecting… (${workBridgeState.attempt}/${workBridgeState.maxAttempts})"
 
                             is WorkBridgeController.State.Stopped,
-                            is WorkBridgeController.State.Idle ->
+                            is WorkBridgeController.State.Idle,
+                            ->
                                 stringResource(
                                     Res.string.settings_work_mac_stopped,
                                     "${workProfile.host}:${workProfile.port}",
@@ -1028,4 +1030,3 @@ private fun WorkMacDialog(
         }
     }
 }
-

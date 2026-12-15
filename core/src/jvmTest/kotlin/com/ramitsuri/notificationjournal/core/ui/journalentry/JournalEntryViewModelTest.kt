@@ -63,7 +63,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             val untaggedEntry =
                 JournalEntry(
@@ -99,7 +102,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             val entry =
@@ -143,7 +149,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -196,7 +205,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -257,7 +269,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -309,7 +324,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -363,7 +381,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             reconcileCheckDao.upsert(
                 ReconcileCheck(
@@ -387,7 +408,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -443,7 +467,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -496,7 +523,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Feeling"))
@@ -589,7 +619,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             val healthTag = Tag(id = "tag-1", order = 1, value = "Health")
             db.tagsDao().insertIfPossible(healthTag)
@@ -655,7 +688,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             // 2025-01-07 = Tuesday, 2025-01-08 = Wednesday, 2025-01-09 = Thursday
             val wednesday = LocalDate(2025, 1, 8)
@@ -746,7 +782,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.journalEntryDao().insert(
@@ -793,7 +832,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             val wednesday = LocalDate(2025, 1, 8)
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
@@ -844,7 +886,10 @@ class JournalEntryViewModelTest : BaseTest() {
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
 
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Activity"))

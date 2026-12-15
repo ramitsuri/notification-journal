@@ -8,7 +8,6 @@ import com.ramitsuri.notificationjournal.core.model.sync.Sender
 import com.ramitsuri.notificationjournal.core.network.WebSocketHelper
 import com.ramitsuri.notificationjournal.core.ui.settings.SettingsViewModel
 import com.ramitsuri.notificationjournal.core.utils.BaseTest
-import com.ramitsuri.notificationjournal.core.utils.Constants
 import com.ramitsuri.notificationjournal.core.utils.EncryptionHelper
 import com.ramitsuri.notificationjournal.core.utils.Key
 import com.ramitsuri.notificationjournal.core.utils.QrCodeParser

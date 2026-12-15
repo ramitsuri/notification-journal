@@ -384,7 +384,11 @@ class JournalEntryViewModel
         }
 
         private fun hardBlockerOrNull(dayGroup: DayGroup): ReconcileDialogState.HardBlocker? {
-            val dayGroupEntryIds = dayGroup.tagGroups.flatMap { it.entries }.map { it.id }.toSet()
+            val dayGroupEntryIds =
+                dayGroup.tagGroups
+                    .flatMap { it.entries }
+                    .map { it.id }
+                    .toSet()
             val untaggedCount = dayGroup.untaggedCount
             val conflictCount =
                 state.value.entryConflicts
