@@ -43,6 +43,8 @@ abstract class BaseTest {
 
     @After
     fun after() {
-        Paths.get(Constants.BASE_DIR).deleteRecursively()
+        runCatching {
+            Paths.get(Constants.BASE_DIR).deleteRecursively()
+        }
     }
 }

@@ -6,10 +6,12 @@ import java.nio.file.Paths
 import java.util.UUID
 
 fun getTestDataKeyValueStore(): KeyValueStoreV2 {
+    val dir = Paths.get(Constants.BASE_DIR)
+    dir.toFile().mkdirs()
     val dataStore =
         PreferenceDataStoreFactory.createWithPath(
             produceFile = {
-                Paths.get(Constants.BASE_DIR).resolve("${UUID.randomUUID()}.preferences_pb").toOkioPath()
+                dir.resolve("${UUID.randomUUID()}.preferences_pb").toOkioPath()
             },
         )
     return DataStoreKeyValueStore(dataStore)
