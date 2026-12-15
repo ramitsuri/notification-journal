@@ -363,6 +363,46 @@ class JournalRepositoryTest : BaseTest() {
             assertTrue(repository.get("work-1")!!.uploaded)
         }
 
+    @Test
+    fun getNotReconciledDateWithCountsFlow_entriesCountReflectsAllNonDeletedEntriesAndUpdatesReactively() =
+        runTest {
+            val date1 = LocalDateTime.parse("2025-01-06T10:00:00")
+            val date2 = LocalDateTime.parse("2025-01-07T10:00:00")
+
+            val entry1 = journalEntry().copy(id = "1", entryTime = date1, tag = "Health")
+            val entry2 = journalEntry().copy(id = "2", entryTime = date1, tag = Tag.NO_TAG.value)
+            val entryDeleted = journalEntry().copy(id = "3", entryTime = date1, tag = "Health", deleted = true)
+            val entry3 = journalEntry().copy(id = "4", entryTime = date2, tag = "Work")
+
+            db.journalEntryDao().insert(listOf(entry1, entry2, entryDeleted, entry3))
+
+            repository.getNotReconciledDateWithCountsFlow().test {
+                val initialList = awaitItem()
+                assertEquals(2, initialList.size)
+
+                val day1 = initialList.first { it.date == date1.date }
+                assertEquals(2, day1.entriesCount)
+                assertEquals(1, day1.untaggedCount)
+
+                val day2 = initialList.first { it.date == date2.date }
+                assertEquals(1, day2.entriesCount)
+                assertEquals(0, day2.untaggedCount)
+
+                val newEntry = journalEntry().copy(id = "5", entryTime = date1, tag = "Personal")
+                db.journalEntryDao().insert(listOf(newEntry))
+
+                val updatedList = awaitItem()
+                val updatedDay1 = updatedList.first { it.date == date1.date }
+                assertEquals(3, updatedDay1.entriesCount)
+
+                db.journalEntryDao().update(listOf(entry1.copy(deleted = true)))
+
+                val afterDeleteList = awaitItem()
+                val afterDeleteDay1 = afterDeleteList.first { it.date == date1.date }
+                assertEquals(2, afterDeleteDay1.entriesCount)
+            }
+        }
+
     private fun workPayload(vararg entries: JournalEntry) =
         Entity.Entries(
             sender = Sender(name = "Work Mac", id = "work-mac"),

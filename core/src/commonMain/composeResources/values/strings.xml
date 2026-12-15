@@ -115,6 +115,10 @@
         <item quantity="one">%1$d check unmet</item>
         <item quantity="other">%1$d checks unmet</item>
     </plurals>
+    <plurals name="entries_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
     <string name="reconcile_anyway">Reconcile anyway</string>
     <string name="reconcile_all_anyway">Reconcile all anyway</string>
     <string-array name="day_of_week_short_names">

@@ -6,6 +6,7 @@ data class DateWithCount(
     val date: LocalDate,
     val conflictCount: Int,
     val untaggedCount: Int,
+    val entriesCount: Int = 0,
     val verification: Verification = Verification.NotVerified,
 ) {
     sealed interface Verification {

@@ -461,6 +461,60 @@ class JournalEntryDaysViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
+    @Test
+    fun `state reflects entriesCount for unreconciled dates and updates reactively`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val viewModel = createViewModel()
+            val collectJob = collectState(viewModel)
+
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.journalEntryDao().insert(
+                listOf(
+                    JournalEntry(
+                        id = "mon-1",
+                        entryTime = LocalDateTime(2025, 1, 6, 8, 0),
+                        text = "Water",
+                        tag = "Health",
+                    ),
+                    JournalEntry(
+                        id = "mon-2",
+                        entryTime = LocalDateTime(2025, 1, 6, 9, 0),
+                        text = "Untagged note",
+                        tag = Tag.NO_TAG.value,
+                    ),
+                    JournalEntry(
+                        id = "mon-deleted",
+                        entryTime = LocalDateTime(2025, 1, 6, 10, 0),
+                        text = "Deleted note",
+                        tag = "Health",
+                        deleted = true,
+                    ),
+                ),
+            )
+
+            viewModel.state.first { state ->
+                val mondayItem = state.dateWithCountList.firstOrNull { it.date == mondayDate }
+                mondayItem != null && mondayItem.entriesCount == 2
+            }
+
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = "mon-3",
+                    entryTime = LocalDateTime(2025, 1, 6, 11, 0),
+                    text = "Walked",
+                    tag = "Health",
+                ),
+            )
+
+            viewModel.state.first { state ->
+                val mondayItem = state.dateWithCountList.firstOrNull { it.date == mondayDate }
+                mondayItem != null && mondayItem.entriesCount == 3
+            }
+
+            collectJob.cancel()
+        }
+
     private fun TestScope.collectState(viewModel: JournalEntryDaysViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.state.collect {}

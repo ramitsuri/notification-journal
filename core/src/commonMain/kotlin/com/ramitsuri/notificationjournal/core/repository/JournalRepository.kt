@@ -62,7 +62,12 @@ class JournalRepository(
                 val entriesForDate = getForDateFlow(date).first()
                 val conflictCount = entriesForDate.map { it.id }.let { conflictDao.getCount(it) }
                 val untaggedCount = entriesForDate.count { Tag.isNoTag(it.tag) }
-                DateWithCount(date = date, conflictCount = conflictCount, untaggedCount = untaggedCount)
+                DateWithCount(
+                    date = date,
+                    conflictCount = conflictCount,
+                    untaggedCount = untaggedCount,
+                    entriesCount = entriesForDate.size,
+                )
             }
         }
 

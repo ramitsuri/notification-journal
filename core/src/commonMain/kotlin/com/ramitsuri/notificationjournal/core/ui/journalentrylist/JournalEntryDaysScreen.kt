@@ -6,25 +6,28 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -37,23 +40,17 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -79,14 +75,15 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
-import com.ramitsuri.notificationjournal.core.ui.theme.greenColor
-import com.ramitsuri.notificationjournal.core.ui.theme.redColor
+import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.dayOfWeek
 import com.ramitsuri.notificationjournal.core.utils.monthDateYear
 import kotlinx.datetime.LocalDate
 import notificationjournal.core.generated.resources.Res
+import notificationjournal.core.generated.resources.app_name
 import notificationjournal.core.generated.resources.cancel
+import notificationjournal.core.generated.resources.entries_count
 import notificationjournal.core.generated.resources.entry_days_empty
 import notificationjournal.core.generated.resources.not_verified
 import notificationjournal.core.generated.resources.proceed
@@ -97,8 +94,11 @@ import notificationjournal.core.generated.resources.reconcile_all_upload_on_succ
 import notificationjournal.core.generated.resources.search
 import notificationjournal.core.generated.resources.settings
 import notificationjournal.core.generated.resources.sync_up
+import notificationjournal.core.generated.resources.today
 import notificationjournal.core.generated.resources.verify_all
 import notificationjournal.core.generated.resources.verifying
+import notificationjournal.core.generated.resources.view_journal_entry_day
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -172,17 +172,8 @@ fun JournalEntryDaysScreen(
                         false
                     }
                 },
-        floatingActionButton = {
-            if (showFloatingActionButton) {
-                JournalFab(
-                    modifier = Modifier.padding(bottom = 32.dp),
-                    onClick = onAddClicked,
-                    onAssistantClick = onAssistantClicked,
-                )
-            }
-        },
     ) { paddingValues ->
-        Column(
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -193,14 +184,15 @@ fun JournalEntryDaysScreen(
                             WindowInsetsSides.Horizontal,
                         ),
                     ),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val scrollBehavior =
-                TopAppBarDefaults.enterAlwaysScrollBehavior(
-                    rememberTopAppBarState(),
-                )
+            List(
+                selectedDate = state.selectedDate,
+                dateWithCountList = state.dateWithCountList,
+                todayDate = state.todayDate,
+                onClick = onDateSelected,
+                modifier = Modifier.fillMaxSize(),
+            )
             Toolbar(
-                scrollBehavior = scrollBehavior,
                 isConnected = state.isConnected,
                 notUploadedCount = state.notUploadedCount,
                 showToolbarActions = showToolbarActions,
@@ -209,42 +201,18 @@ fun JournalEntryDaysScreen(
                 onSearchClicked = onSearchClicked,
                 onSettingsClicked = onSettingsClicked,
                 onSyncClicked = onSyncClicked,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
-            List(
-                selectedDate = state.selectedDate,
-                dateWithCountList = state.dateWithCountList,
-                todayDate = state.todayDate,
-                onClick = onDateSelected,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(16.dp),
+            BottomBar(
+                isVerifying = state.isVerifying,
+                canVerify = state.dateWithCountList.isNotEmpty(),
+                showFloatingActionButton = showFloatingActionButton,
+                onVerifyClicked = onVerifyClicked,
+                onReconcileAllRequested = { showReconcileAllConfirmation = true },
+                onAddClicked = onAddClicked,
+                onAssistantClicked = onAssistantClicked,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = onVerifyClicked,
-                    enabled = !state.isVerifying && state.dateWithCountList.isNotEmpty(),
-                ) {
-                    Text(
-                        text =
-                            stringResource(
-                                if (state.isVerifying) Res.string.verifying else Res.string.verify_all,
-                            ),
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        showReconcileAllConfirmation = true
-                    },
-                ) {
-                    Text(text = stringResource(Res.string.reconcile_all))
-                }
-            }
-            Spacer(modifier = Modifier.height(32.dp))
         }
         ReconcileAllConfirmationDialog(
             showReconcileAllConfirmation = showReconcileAllConfirmation,
@@ -302,11 +270,25 @@ private fun List(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(Res.string.entry_days_empty))
+            Text(
+                text = stringResource(Res.string.entry_days_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     } else {
+        val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = modifier,
+            contentPadding =
+                PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 72.dp + statusBarPadding,
+                    bottom = 112.dp + navigationBarPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(
@@ -319,7 +301,6 @@ private fun List(
                     isToday = dateWithCount.date == todayDate,
                     onClick = { onClick(dateWithCount.date) },
                 )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             }
         }
     }
@@ -332,77 +313,167 @@ private fun DateWithCountItem(
     isToday: Boolean,
     onClick: () -> Unit,
 ) {
+    val containerBg =
+        if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
+    val contentColor =
+        if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                .clickable(
-                    onClick = onClick,
-                ).padding(8.dp),
+                .clip(RoundedCornerShape(28.dp))
+                .background(containerBg)
+                .clickable(onClick = onClick)
+                .padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
-            // Date
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(monthDateYear(toFormat = dateWithCount.date))
-                Spacer(modifier = Modifier.width(4.dp))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = monthDateYear(toFormat = dateWithCount.date),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = contentColor,
+                )
                 if (isToday) {
-                    Icon(
-                        imageVector = Icons.Outlined.Today,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    val todayBg =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
+                    val todayContent =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        }
+                    Surface(
+                        color = todayBg,
+                        contentColor = todayContent,
+                        shape = CircleShape,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Today,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(Res.string.today),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Verification
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 TooltipContainer(label = dateWithCount.verification.label()) {
                     dateWithCount.verification.Icon()
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                // Day of week
+                val secondaryColor =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                val dayOfWeekText = dayOfWeek(toFormat = dateWithCount.date)
+                val entriesText =
+                    pluralStringResource(
+                        Res.plurals.entries_count,
+                        dateWithCount.entriesCount,
+                        dateWithCount.entriesCount,
+                    )
                 Text(
-                    dayOfWeek(toFormat = dateWithCount.date),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "$dayOfWeekText · $entriesText",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = secondaryColor,
                 )
             }
         }
-        Column(
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (dateWithCount.untaggedCount > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Default.LabelOff,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = dateWithCount.untaggedCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = CircleShape,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Default.LabelOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = dateWithCount.untaggedCount.toString(),
+                            style = MaterialTheme.typography.monoMd,
+                        )
+                    }
                 }
             }
             if (dateWithCount.conflictCount > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Error,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = dateWithCount.conflictCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = CircleShape,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Error,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = dateWithCount.conflictCount.toString(),
+                            style = MaterialTheme.typography.monoMd,
+                        )
+                    }
                 }
             }
+            val chevronColor =
+                if (isToday) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = chevronColor,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -447,15 +518,15 @@ private fun DateWithCount.Verification.Icon() {
     val (icon, tint) =
         when (this) {
             is DateWithCount.Verification.InProgress -> {
-                Icons.Default.Pending to LocalContentColor.current
+                Icons.Default.Pending to MaterialTheme.colorScheme.onSurfaceVariant
             }
 
             is DateWithCount.Verification.NotVerified -> {
-                Icons.Default.Cancel to redColor
+                Icons.Default.Cancel to MaterialTheme.colorScheme.error
             }
 
             is DateWithCount.Verification.Verified -> {
-                Icons.Default.CheckCircle to greenColor
+                Icons.Default.CheckCircle to MaterialTheme.colorScheme.tertiary
             }
         }
     Icon(
@@ -468,7 +539,6 @@ private fun DateWithCount.Verification.Icon() {
 
 @Composable
 private fun Toolbar(
-    scrollBehavior: TopAppBarScrollBehavior? = null,
     isConnected: Boolean,
     notUploadedCount: Int,
     showToolbarActions: Boolean,
@@ -477,88 +547,200 @@ private fun Toolbar(
     onSearchClicked: () -> Unit,
     onResetReceiveHelper: () -> Unit,
     onViewByDate: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    CenterAlignedTopAppBar(
-        colors =
-            TopAppBarDefaults
-                .centerAlignedTopAppBarColors()
-                .copy(scrolledContainerColor = MaterialTheme.colorScheme.background),
-        title = { },
-        actions = {
-            if (showToolbarActions) {
-                IconButton(
-                    onClick = onViewByDate,
+    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp + statusBarPadding,
+                    bottom = 12.dp,
+                ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(Res.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (showToolbarActions) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onViewByDate),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.CalendarToday,
-                        contentDescription = null,
+                        contentDescription = stringResource(Res.string.view_journal_entry_day),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 if (notUploadedCount > 0) {
                     Box(
                         modifier =
                             Modifier
-                                .height(48.dp)
-                                .padding(4.dp)
+                                .height(36.dp)
                                 .clip(CircleShape)
-                                .clickable(onClick = onSyncClicked),
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onSyncClicked)
+                                .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.align(Alignment.Center),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text("$notUploadedCount", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = "$notUploadedCount",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             Icon(
                                 imageVector = vectorResource(Res.drawable.sync_up),
                                 contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
-                IconButton(
-                    onClick = onResetReceiveHelper,
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onResetReceiveHelper),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (isConnected) Icons.Outlined.Link else Icons.Outlined.LinkOff,
                         contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
-                    onClick = onSearchClicked,
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onSearchClicked),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = stringResource(Res.string.search),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
-                    onClick = onSettingsClicked,
+                Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .padding(4.dp),
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClick = onSettingsClicked),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = stringResource(Res.string.settings),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-        },
-        scrollBehavior = scrollBehavior,
-    )
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(
+    isVerifying: Boolean,
+    canVerify: Boolean,
+    showFloatingActionButton: Boolean,
+    onVerifyClicked: () -> Unit,
+    onReconcileAllRequested: () -> Unit,
+    onAddClicked: () -> Unit,
+    onAssistantClicked: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 12.dp,
+                    bottom = 20.dp + navigationBarPadding,
+                ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = !isVerifying && canVerify,
+                            onClick = onVerifyClicked,
+                        ),
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            if (isVerifying) Res.string.verifying else Res.string.verify_all,
+                        ),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onReconcileAllRequested),
+            ) {
+                Text(
+                    text = stringResource(Res.string.reconcile_all),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        if (showFloatingActionButton) {
+            JournalFab(
+                onClick = onAddClicked,
+                onAssistantClick = onAssistantClicked,
+            )
+        }
+    }
 }
 
 @Composable
