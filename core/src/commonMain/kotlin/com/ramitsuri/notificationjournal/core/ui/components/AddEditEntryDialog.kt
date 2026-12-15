@@ -3,6 +3,7 @@ package com.ramitsuri.notificationjournal.core.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,11 +22,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,25 +37,23 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -73,7 +76,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -89,6 +91,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
+import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
+import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import kotlinx.coroutines.delay
@@ -143,13 +147,10 @@ fun AddEditEntryDialog(
     var showTemplatesKeyboardShortcutHints by remember { mutableStateOf(false) }
     var showTagsKeyboardShortcutHints by remember { mutableStateOf(false) }
     var showCancelWarningDialog by remember { mutableStateOf(false) }
-    // Similar to show cancel warning but need to remember which template was clicked so that if template overwrite is
-    // confirmed, we can pass that template upstream.
     var templateClickedForWarning: JournalEntryTemplate? by remember { mutableStateOf(null) }
-    val scrollBehavior =
-        TopAppBarDefaults.enterAlwaysScrollBehavior(
-            rememberTopAppBarState(),
-        )
+    var showDate by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(false) }
+
     val onCancelWithWarning = {
         if (textChangeNeedsWarning) {
             showCancelWarningDialog = true
@@ -164,18 +165,21 @@ fun AddEditEntryDialog(
             onTemplateClicked(it)
         }
     }
+
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         onBackCompleted = {
             onCancelWithWarning()
         },
     )
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
                 .imePadding()
                 .navigationBarsPadding()
                 .focusable()
@@ -518,22 +522,21 @@ fun AddEditEntryDialog(
                     }
                 },
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Toolbar(onBackClick = onCancelWithWarning, scrollBehavior = scrollBehavior)
-            DateTimeEntry(
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+        ) {
+            Header(
                 dateTime = dateTime,
-                onDateSelected = onDateSelected,
-                onTimeSelected = onTimeSelected,
-                onResetDate = onResetDate,
-                onResetTime = onResetTime,
-                onResetDateToToday = onResetDateToToday,
-                onResetTimeToNow = onResetTimeToNow,
+                onBackClick = onCancelWithWarning,
+                onDateClick = { showDate = true },
+                onTimeClick = { showTime = true },
             )
+
             Content(
-                modifier =
-                    Modifier
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .weight(1f),
+                modifier = Modifier.weight(1f),
                 textState = textState,
                 fontSize = addEditFontSize.sp,
                 tags = tags,
@@ -549,24 +552,35 @@ fun AddEditEntryDialog(
                 onCorrectionAccepted = onCorrectionAccepted,
                 onAddDictionaryWord = onAddDictionaryWord,
             )
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                if (showAddAnother) {
-                    OutlinedButton(onClick = onAddAnother, modifier = Modifier.weight(1f)) {
-                        Text(text = stringResource(Res.string.add_entry_save_and_add_another))
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                }
-                OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.add_entry_save))
-                }
-            }
+
+            BottomActionButtons(
+                showAddAnother = showAddAnother,
+                onSave = onSave,
+                onAddAnother = onAddAnother,
+            )
+        }
+
+        if (showDate) {
+            Date(
+                selectedDate = dateTime.date,
+                onDismiss = { showDate = false },
+                onResetDate = onResetDate,
+                onResetDateToToday = onResetDateToToday,
+                onDateSelected = {
+                    showDate = false
+                    onDateSelected(it)
+                },
+            )
+        }
+
+        if (showTime) {
+            Time(
+                selectedTime = dateTime.time,
+                onTimeSelected = onTimeSelected,
+                onDismiss = { showTime = false },
+                onResetTime = onResetTime,
+                onResetTimeToNow = onResetTimeToNow,
+            )
         }
 
         if (showCancelWarningDialog) {
@@ -579,6 +593,7 @@ fun AddEditEntryDialog(
                 },
             )
         }
+
         templateClickedForWarning?.let { template ->
             DiscardTextWarningDialog(
                 onDismiss = { templateClickedForWarning = null },
@@ -588,6 +603,85 @@ fun AddEditEntryDialog(
                     onTemplateClicked(template)
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    dateTime: LocalDateTime,
+    onBackClick: () -> Unit,
+    onDateClick: () -> Unit,
+    onTimeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onBackClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(Res.string.cancel),
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable(onClick = onDateClick)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = dayMonthDate(toFormat = dateTime.date),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable(onClick = onTimeClick)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text =
+                        hourMinute(
+                            dateTime,
+                            amString = stringResource(Res.string.am),
+                            pmString = stringResource(Res.string.pm),
+                        ),
+                    style = MaterialTheme.typography.monoMd,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -649,8 +743,9 @@ private fun Content(
         modifier =
             modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(top = 8.dp, bottom = 20.dp),
     ) {
         LaunchedEffect(Unit) {
             if (keyboard != null) {
@@ -658,7 +753,7 @@ private fun Content(
                 keyboard.show()
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+
         TextField(
             textState = textState,
             fontSize = fontSize,
@@ -669,8 +764,9 @@ private fun Content(
             onCorrectionAccepted = onCorrectionAccepted,
             onAddDictionaryWord = onAddDictionaryWord,
         )
-        Spacer(modifier = Modifier.height(16.dp))
+
         if (templates.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(24.dp))
             Templates(
                 templates = templates,
                 showKeyboardShortcutHint = showTemplatesKeyboardShortcutHint,
@@ -681,44 +777,34 @@ private fun Content(
                 modifier =
                     Modifier.onKeyEvent {
                         when {
-                            // Shift + Tab -> Focus up
-                            it.key == Key.Tab &&
-                                it.type == KeyEventType.KeyDown &&
-                                it.isShiftPressed -> {
+                            it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
                                 focusManager.moveFocus(FocusDirection.Up)
                                 true
                             }
 
-                            // Tab -> Focus down
-                            it.key == Key.Tab &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Down)
                                 true
                             }
 
-                            // Left -> Focus previous
-                            it.key == Key.DirectionLeft &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Previous)
                                 true
                             }
 
-                            // Right -> Focus next
-                            it.key == Key.DirectionRight &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Next)
                                 true
                             }
 
-                            else -> {
-                                false
-                            }
+                            else -> false
                         }
                     },
             )
-            Spacer(modifier = Modifier.height(8.dp))
         }
+
         if (tags.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(24.dp))
             Tags(
                 tags = tags,
                 selectedTag = selectedTag,
@@ -727,42 +813,84 @@ private fun Content(
                 modifier =
                     Modifier.onKeyEvent {
                         when {
-                            // Shift + Tab -> Focus up
-                            it.key == Key.Tab &&
-                                it.type == KeyEventType.KeyDown &&
-                                it.isShiftPressed -> {
+                            it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
                                 focusManager.moveFocus(FocusDirection.Up)
                                 true
                             }
 
-                            // Tab -> Focus down
-                            it.key == Key.Tab &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Down)
                                 true
                             }
 
-                            // Left -> Focus previous
-                            it.key == Key.DirectionLeft &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Previous)
                                 true
                             }
 
-                            // Right -> Focus next
-                            it.key == Key.DirectionRight &&
-                                it.type == KeyEventType.KeyDown -> {
+                            it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
                                 focusManager.moveFocus(FocusDirection.Next)
                                 true
                             }
 
-                            else -> {
-                                false
-                            }
+                            else -> false
                         }
                     },
             )
-            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun BottomActionButtons(
+    showAddAnother: Boolean,
+    onSave: () -> Unit,
+    onAddAnother: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (showAddAnother) {
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable(onClick = onAddAnother)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(Res.string.add_entry_save_and_add_another),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(onClick = onSave)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(Res.string.add_entry_save),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -779,6 +907,7 @@ private fun TextField(
     onAddDictionaryWord: (String) -> Unit,
 ) {
     var showTextCorrectionsDialog by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
     val regex =
         remember(textCorrections) {
             val incorrectWords = textCorrections.keys.toList()
@@ -798,7 +927,6 @@ private fun TextField(
         if (regex == null) {
             incorrectWordMatches = emptyList()
         } else {
-            // Debounce regex scanning to prevent lag while typing fast
             delay(100.milliseconds)
             incorrectWordMatches = regex.findAll(textState.text).map { it.range }.toList()
         }
@@ -819,60 +947,76 @@ private fun TextField(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicTextField(
-                    state = textState,
-                    outputTransformation =
-                        OutputTransformation {
-                            incorrectWordMatches.forEach { range ->
-                                // When deleting text, regex results might not have been updated yet, so check if
-                                // incorrect words still lie within the text
-                                val end = minOf(range.last, originalText.lastIndex)
-                                if (range.first <= end) {
-                                    addStyle(
-                                        spanStyle = SpanStyle(textDecoration = TextDecoration.Underline),
-                                        start = range.first,
-                                        // + 1 because addStyle end is exclusive
-                                        end = end + 1,
-                                    )
-                                }
-                            }
-                        },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                    textStyle =
-                        MaterialTheme.typography.bodyMedium
-                            .copy(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = fontSize),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurfaceVariant),
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
+                val borderStroke =
+                    if (isFocused) {
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        null
+                    }
+
+                Box(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .focusRequester(focusRequester = textFieldFocusRequester),
-                    decorator = { innerTextField ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .border(
-                                        BorderStroke(
-                                            1.dp,
-                                            SolidColor(MaterialTheme.colorScheme.outline),
-                                        ),
-                                        RoundedCornerShape(5.dp),
-                                    ).padding(8.dp),
-                        ) {
-                            innerTextField()
-                        }
-                    },
-                )
-                Spacer(Modifier.width(4.dp))
-                OutlinedButton(
-                    onClick = { showTextCorrectionsDialog = true },
-                    enabled = textCorrections.isNotEmpty(),
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .then(
+                                if (borderStroke != null) {
+                                    Modifier.border(borderStroke, RoundedCornerShape(28.dp))
+                                } else {
+                                    Modifier
+                                },
+                            ).padding(16.dp),
                 ) {
-                    Text(text = textCorrections.size.toString())
+                    BasicTextField(
+                        state = textState,
+                        outputTransformation =
+                            OutputTransformation {
+                                incorrectWordMatches.forEach { range ->
+                                    val end = minOf(range.last, originalText.lastIndex)
+                                    if (range.first <= end) {
+                                        addStyle(
+                                            spanStyle = SpanStyle(textDecoration = TextDecoration.Underline),
+                                            start = range.first,
+                                            end = end + 1,
+                                        )
+                                    }
+                                }
+                            },
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                            ),
+                        textStyle =
+                            MaterialTheme.typography.bodyLarge
+                                .copy(color = MaterialTheme.colorScheme.onSurface, fontSize = fontSize),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester = textFieldFocusRequester)
+                                .onFocusChanged { isFocused = it.isFocused },
+                    )
+                }
+
+                if (textCorrections.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .clickable { showTextCorrectionsDialog = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = textCorrections.size.toString(),
+                            style = MaterialTheme.typography.monoMd,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
         }
@@ -922,13 +1066,17 @@ private fun TextCorrectionsDialog(
         }
     }
     Dialog(onDismissRequest = onDismiss) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
             LazyColumn(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 textCorrections.forEach { (word, corrections) ->
                     item {
@@ -959,99 +1107,49 @@ private fun WordCorrectionItem(
         Text(
             text = word,
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.width(12.dp))
         LazyRow(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(corrections) {
-                FilterChip(
-                    selected = false,
-                    onClick = { onCorrectionAccepted(word, it) },
-                    label = { Text(text = it) },
-                )
+            items(corrections) { correction ->
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable { onCorrectionAccepted(word, correction) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = correction,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
             }
             item {
-                FilterChip(
-                    selected = false,
-                    onClick = { onAddDictionaryWord(word) },
-                    label = {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                    },
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .clickable { onAddDictionaryWord(word) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun DateTimeEntry(
-    dateTime: LocalDateTime,
-    onDateSelected: (LocalDate) -> Unit,
-    onTimeSelected: (LocalTime) -> Unit,
-    onResetDate: () -> Unit,
-    onResetDateToToday: (() -> Unit)?,
-    onResetTime: () -> Unit,
-    onResetTimeToNow: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    var showDate by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            modifier = Modifier.weight(2f),
-            onClick = { showDate = true },
-        ) {
-            Text(
-                dayMonthDate(toFormat = dateTime.date),
-                textAlign = TextAlign.Center,
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        TextButton(
-            modifier = Modifier.weight(1f),
-            onClick = { showTime = true },
-        ) {
-            Text(
-                text =
-                    hourMinute(
-                        dateTime,
-                        amString = stringResource(Res.string.am),
-                        pmString = stringResource(Res.string.pm),
-                    ),
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-    if (showDate) {
-        Date(
-            selectedDate = dateTime.date,
-            onDismiss = { showDate = false },
-            onResetDate = onResetDate,
-            onResetDateToToday = onResetDateToToday,
-            onDateSelected = {
-                showDate = false
-                onDateSelected(it)
-            },
-        )
-    }
-
-    if (showTime) {
-        Time(
-            selectedTime = dateTime.time,
-            onTimeSelected = onTimeSelected,
-            onDismiss = { showTime = false },
-            onResetTime = onResetTime,
-            onResetTimeToNow = onResetTimeToNow,
-        )
     }
 }
 
@@ -1064,7 +1162,7 @@ private fun Time(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card {
+        Card(shape = RoundedCornerShape(28.dp)) {
             val state =
                 rememberTimePickerState(
                     initialHour = selectedTime.hour,
@@ -1127,22 +1225,52 @@ private fun Tags(
     Column(modifier = modifier) {
         Text(
             text = stringResource(Res.string.tags),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(modifier = Modifier.height(12.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             tags.forEachIndexed { index, tag ->
                 Box {
-                    FilterChip(
-                        selected = tag.value == selectedTag,
-                        onClick = { onTagClicked(tag.value) },
-                        label = { Text(text = tag.value) },
-                        leadingIcon = {
-                            TagIcon(
-                                iconName = tag.icon ?: Tag.DEFAULT_ICON,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
+                    val palette = rememberTagPalette(tag.value, tags)
+                    val isSelected = tag.value == selectedTag
+                    val chipBg =
+                        if (isSelected) {
+                            palette.containerBg
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                    val labelColor =
+                        if (isSelected) {
+                            palette.fgColor
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .clip(CircleShape)
+                                .background(chipBg)
+                                .clickable { onTagClicked(tag.value) }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        TagIcon(
+                            iconName = tag.icon ?: Tag.DEFAULT_ICON,
+                            tint = palette.fgColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = tag.value,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = labelColor,
+                        )
+                    }
 
                     val hint =
                         if (index == 9) {
@@ -1173,21 +1301,61 @@ private fun Templates(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
     ) {
         templates.forEachIndexed { index, template ->
-            Box {
-                OutlinedButton(
-                    onClick = { onTemplateClicked(template) },
+            Box(
+                modifier =
+                    Modifier
+                        .defaultMinSize(minWidth = 96.dp, minHeight = 96.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable { onTemplateClicked(template) }
+                        .padding(12.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.align(Alignment.Center),
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    val badgeBg =
+                        if (index % 2 == 0) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        }
+                    val badgeFg =
+                        if (index % 2 == 0) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(badgeBg),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = template.shortDisplayText, style = MaterialTheme.typography.headlineMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = template.displayText, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = template.shortDisplayText,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = badgeFg,
+                            textAlign = TextAlign.Center,
+                        )
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = template.displayText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
                 }
                 val hint =
                     if (index == 9) {
