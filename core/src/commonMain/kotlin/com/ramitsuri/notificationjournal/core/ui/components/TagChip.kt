@@ -13,7 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
@@ -25,6 +29,12 @@ fun TagChip(
     onClick: () -> Unit,
     orderedTags: List<Tag>,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    horizontalPadding: Dp = 12.dp,
+    verticalPadding: Dp = 6.dp,
+    iconSize: Dp = 16.dp,
+    iconSpacing: Dp = 6.dp,
+    textStyle: TextStyle = MaterialTheme.typography.labelMedium,
 ) {
     val palette = rememberTagPalette(tagValue = tagValue, orderedTags = orderedTags)
     val tagObj =
@@ -49,22 +59,23 @@ fun TagChip(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(iconSpacing),
         modifier =
             modifier
+                .alpha(if (enabled) 1f else 0.38f)
                 .clip(CircleShape)
                 .background(containerColor)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
     ) {
         TagIcon(
             iconName = iconName,
             tint = iconTint,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(iconSize),
         )
         Text(
             text = tagValue,
-            style = MaterialTheme.typography.labelMedium,
+            style = textStyle,
             color = textColor,
         )
     }

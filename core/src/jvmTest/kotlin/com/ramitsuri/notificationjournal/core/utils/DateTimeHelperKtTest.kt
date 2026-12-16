@@ -108,8 +108,8 @@ class DateTimeHelperKtTest {
                 monthNames = monthNames,
                 dayOfWeekNames = dayOfWeekNames,
             )
-        assertEquals("Today", today.primary)
-        assertEquals("December 11", today.secondary)
+        assertEquals("December 11", today.primary)
+        assertEquals("Today", today.secondary)
 
         // Relative - Yesterday (1)
         val yesterday =
@@ -119,8 +119,8 @@ class DateTimeHelperKtTest {
                 monthNames = monthNames,
                 dayOfWeekNames = dayOfWeekNames,
             )
-        assertEquals("Yesterday", yesterday.primary)
-        assertEquals("December 10", yesterday.secondary)
+        assertEquals("December 10", yesterday.primary)
+        assertEquals("Yesterday", yesterday.secondary)
 
         // Relative - Tomorrow (-1)
         val tomorrow =
@@ -130,8 +130,8 @@ class DateTimeHelperKtTest {
                 monthNames = monthNames,
                 dayOfWeekNames = dayOfWeekNames,
             )
-        assertEquals("Tomorrow", tomorrow.primary)
-        assertEquals("December 12", tomorrow.secondary)
+        assertEquals("December 12", tomorrow.primary)
+        assertEquals("Tomorrow", tomorrow.secondary)
 
         // Non-relative - same year
         val nonRelativeSameYear =
@@ -141,8 +141,8 @@ class DateTimeHelperKtTest {
                 monthNames = monthNames,
                 dayOfWeekNames = dayOfWeekNames,
             )
-        assertEquals("Monday", nonRelativeSameYear.primary)
-        assertEquals("December 9", nonRelativeSameYear.secondary)
+        assertEquals("December 9", nonRelativeSameYear.primary)
+        assertEquals("Monday", nonRelativeSameYear.secondary)
 
         // Non-relative - different year
         val nonRelativeDiffYear =
@@ -152,8 +152,8 @@ class DateTimeHelperKtTest {
                 monthNames = monthNames,
                 dayOfWeekNames = dayOfWeekNames,
             )
-        assertEquals("Saturday", nonRelativeDiffYear.primary)
-        assertEquals("December 9 2023", nonRelativeDiffYear.secondary)
+        assertEquals("December 9 2023", nonRelativeDiffYear.primary)
+        assertEquals("Saturday", nonRelativeDiffYear.secondary)
     }
 
     private val monthNames =

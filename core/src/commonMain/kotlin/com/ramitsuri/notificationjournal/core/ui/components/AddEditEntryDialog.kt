@@ -78,6 +78,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -92,7 +93,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
-import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import kotlinx.coroutines.delay
@@ -623,20 +623,13 @@ private fun Header(
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onBackClick),
-            contentAlignment = Alignment.Center,
+        CircleIconButton(
+            onClick = onBackClick,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(Res.string.cancel),
                 modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -853,7 +846,7 @@ private fun BottomActionButtons(
             modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (showAddAnother) {
@@ -863,7 +856,7 @@ private fun BottomActionButtons(
                         .weight(1f)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable(onClick = onAddAnother)
+                        .clickable(role = Role.Button, onClick = onAddAnother)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -881,7 +874,7 @@ private fun BottomActionButtons(
                     .weight(1f)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClick = onSave)
+                    .clickable(role = Role.Button, onClick = onSave)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -1235,42 +1228,17 @@ private fun Tags(
         ) {
             tags.forEachIndexed { index, tag ->
                 Box {
-                    val palette = rememberTagPalette(tag.value, tags)
-                    val isSelected = tag.value == selectedTag
-                    val chipBg =
-                        if (isSelected) {
-                            palette.containerBg
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        }
-                    val labelColor =
-                        if (isSelected) {
-                            palette.fgColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .clip(CircleShape)
-                                .background(chipBg)
-                                .clickable { onTagClicked(tag.value) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        TagIcon(
-                            iconName = tag.icon ?: Tag.DEFAULT_ICON,
-                            tint = palette.fgColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = tag.value,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = labelColor,
-                        )
-                    }
+                    TagChip(
+                        tagValue = tag.value,
+                        selected = tag.value == selectedTag,
+                        onClick = { onTagClicked(tag.value) },
+                        orderedTags = tags,
+                        horizontalPadding = 16.dp,
+                        verticalPadding = 8.dp,
+                        iconSize = 18.dp,
+                        iconSpacing = 8.dp,
+                        textStyle = MaterialTheme.typography.labelLarge,
+                    )
 
                     val hint =
                         if (index == 9) {

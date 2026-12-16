@@ -239,14 +239,8 @@ private fun TopRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
+        com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+            onClick = onBack,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -254,14 +248,8 @@ private fun TopRow(
                 modifier = Modifier.size(20.dp),
             )
         }
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onSyncClicked),
-            contentAlignment = Alignment.Center,
+        com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+            onClick = onSyncClicked,
         ) {
             Icon(
                 imageVector = Icons.Filled.Sync,

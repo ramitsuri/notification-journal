@@ -178,18 +178,3 @@ fun rememberTagPalette(
             colorScheme = colorScheme,
         )
     }
-
-@Composable
-fun tagPalette(
-    tagValue: String,
-    orderedTags: List<Tag>,
-    colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    isDark: Boolean = isDarkMode(),
-): TagPalette =
-    resolveTagPalette(
-        tagValue = tagValue,
-        orderedTags = orderedTags,
-        seedPrimaryColor = colorScheme.primary,
-        isDarkMode = isDark,
-        colorScheme = colorScheme,
-    )

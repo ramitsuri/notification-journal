@@ -1,7 +1,5 @@
 package com.ramitsuri.notificationjournal.core.ui.templates
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -245,14 +242,8 @@ private fun TopRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
+        com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+            onClick = onBack,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -260,14 +251,8 @@ private fun TopRow(
                 modifier = Modifier.size(20.dp),
             )
         }
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onSyncClicked),
-            contentAlignment = Alignment.Center,
+        com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+            onClick = onSyncClicked,
         ) {
             Icon(
                 imageVector = Icons.Filled.Sync,

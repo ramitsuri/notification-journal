@@ -194,35 +194,18 @@ fun formatDaySubheader(
     val dayOfWeekStr = dayOfWeekInternal(toFormat, dayOfWeekNames)
     val monthDateYearStr = monthDateYearInternal(toFormat, nowLocalDate, monthNames)
 
-    return when (daysBetweenNowAndToFormat) {
-        0 -> {
-            DateSubheader(
-                primary = todayString,
-                secondary = monthDateYearStr,
-            )
+    val secondary =
+        when (daysBetweenNowAndToFormat) {
+            0 -> todayString
+            1 -> yesterdayString
+            -1 -> tomorrowString
+            else -> dayOfWeekStr
         }
 
-        1 -> {
-            DateSubheader(
-                primary = yesterdayString,
-                secondary = monthDateYearStr,
-            )
-        }
-
-        -1 -> {
-            DateSubheader(
-                primary = tomorrowString,
-                secondary = monthDateYearStr,
-            )
-        }
-
-        else -> {
-            DateSubheader(
-                primary = dayOfWeekStr,
-                secondary = monthDateYearStr,
-            )
-        }
-    }
+    return DateSubheader(
+        primary = monthDateYearStr,
+        secondary = secondary,
+    )
 }
 
 @Composable

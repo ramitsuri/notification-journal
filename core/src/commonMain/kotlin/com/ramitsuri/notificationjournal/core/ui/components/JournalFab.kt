@@ -1,7 +1,6 @@
 package com.ramitsuri.notificationjournal.core.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,28 +48,10 @@ fun JournalFab(
 
     if (onAssistantClick != null) {
         val assistantInteractionSource = remember { MutableInteractionSource() }
-        val isAssistantPressed by assistantInteractionSource.collectIsPressedAsState()
-        val assistantScale by animateFloatAsState(
-            targetValue = if (isAssistantPressed) 0.92f else 1f,
-            animationSpec =
-                tween(
-                    durationMillis = Motion.stateChangeDurationMs,
-                    easing = Motion.stateChangeEasing,
-                ),
-            label = "assistantFabScale",
-        )
+        val assistantScale = rememberPressScale(assistantInteractionSource)
 
         val addInteractionSource = remember { MutableInteractionSource() }
-        val isAddPressed by addInteractionSource.collectIsPressedAsState()
-        val addScale by animateFloatAsState(
-            targetValue = if (isAddPressed) 0.92f else 1f,
-            animationSpec =
-                tween(
-                    durationMillis = Motion.stateChangeDurationMs,
-                    easing = Motion.stateChangeEasing,
-                ),
-            label = "addFabScale",
-        )
+        val addScale = rememberPressScale(addInteractionSource)
 
         Surface(
             modifier = modifier,
@@ -144,16 +125,7 @@ fun JournalFab(
         }
     } else {
         val fabInteractionSource = remember { MutableInteractionSource() }
-        val isFabPressed by fabInteractionSource.collectIsPressedAsState()
-        val fabScale by animateFloatAsState(
-            targetValue = if (isFabPressed) 0.92f else 1f,
-            animationSpec =
-                tween(
-                    durationMillis = Motion.stateChangeDurationMs,
-                    easing = Motion.stateChangeEasing,
-                ),
-            label = "fabScale",
-        )
+        val fabScale = rememberPressScale(fabInteractionSource)
 
         FloatingActionButton(
             modifier =
@@ -181,4 +153,15 @@ fun JournalFab(
                 },
         )
     }
+}
+
+@Composable
+private fun rememberPressScale(interactionSource: MutableInteractionSource): Float {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = Motion.stateChange(),
+        label = "pressScale",
+    )
+    return scale
 }

@@ -89,23 +89,13 @@ class ViewJournalEntryDayViewModel
             dayGroup: DayGroup?,
             entryId: String?,
         ): Int? {
-            if (dayGroup == null) {
+            if (dayGroup == null || entryId == null) {
                 return null
             }
-            if (entryId == null) {
-                return null
-            }
-            var index = -1
-            dayGroup.tagGroups.filter { it.entries.isNotEmpty() }.forEach { tagGroup ->
-                index++
-                tagGroup.entries.forEach { tagGroupEntry ->
-                    index++
-                    if (tagGroupEntry.id == entryId) {
-                        return index
-                    }
-                }
-            }
-            return null
+            return dayGroup.tagGroups
+                .filter { it.entries.isNotEmpty() }
+                .indexOfFirst { tagGroup -> tagGroup.entries.any { it.id == entryId } }
+                .takeIf { it >= 0 }
         }
     }
 

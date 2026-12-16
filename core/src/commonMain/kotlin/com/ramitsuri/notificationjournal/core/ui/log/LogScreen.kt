@@ -2,10 +2,8 @@ package com.ramitsuri.notificationjournal.core.ui.log
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import co.touchlab.kermit.Severity
 import com.ramitsuri.notificationjournal.core.log.LogData
@@ -91,15 +88,9 @@ fun LogScreen(
                 onBackClick = onBackClick,
                 scrollBehavior = null,
                 actions = {
-                    Box(
-                        modifier =
-                            Modifier
-                                .padding(end = 12.dp)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable(onClick = onClearLogsClick),
-                        contentAlignment = Alignment.Center,
+                    com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+                        onClick = onClearLogsClick,
+                        modifier = Modifier.padding(end = 8.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteForever,

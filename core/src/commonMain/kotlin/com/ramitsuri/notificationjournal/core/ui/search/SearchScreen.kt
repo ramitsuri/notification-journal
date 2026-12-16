@@ -452,14 +452,8 @@ private fun SearchRow(
             },
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onToggleFilters),
-            contentAlignment = Alignment.Center,
+        com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
+            onClick = onToggleFilters,
         ) {
             Icon(
                 imageVector = Icons.Default.Tune,

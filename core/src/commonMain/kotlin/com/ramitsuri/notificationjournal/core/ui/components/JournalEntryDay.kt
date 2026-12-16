@@ -2,7 +2,6 @@ package com.ramitsuri.notificationjournal.core.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -46,8 +45,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -111,8 +109,10 @@ import notificationjournal.core.generated.resources.menu_content_description
 import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.notify
 import notificationjournal.core.generated.resources.previous_day
+import notificationjournal.core.generated.resources.reconcile_checks_unmet_count
 import notificationjournal.core.generated.resources.untagged
 import notificationjournal.core.generated.resources.upload
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
 
@@ -156,6 +156,14 @@ fun JournalEntryDay(
             onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
             onUploadRequested = { onAction(DayGroupAction.UploadDayGroup) },
         )
+        val visibleTagGroups =
+            remember(dayGroup.tagGroups, showEmptyTags) {
+                if (showEmptyTags) {
+                    dayGroup.tagGroups
+                } else {
+                    dayGroup.tagGroups.filter { it.entries.isNotEmpty() }
+                }
+            }
         LazyColumn(
             state = lazyColumnState,
             contentPadding = PaddingValues(bottom = 112.dp),
@@ -173,10 +181,10 @@ fun JournalEntryDay(
                     .padding(horizontal = 16.dp),
         ) {
             items(
-                count = dayGroup.tagGroups.size,
-                key = { index -> dayGroup.tagGroups[index].tag },
+                count = visibleTagGroups.size,
+                key = { index -> visibleTagGroups[index].tag },
             ) { index ->
-                val tagGroup = dayGroup.tagGroups[index]
+                val tagGroup = visibleTagGroups[index]
                 TagGroupCard(
                     tagGroup = tagGroup,
                     tags = tags,
@@ -216,10 +224,6 @@ private fun TagGroupCard(
         !isUntagged &&
             (showEmptyTags || entries.isNotEmpty()) &&
             config.allowAdd
-
-    if (!showEmptyTags && entries.isEmpty()) {
-        return
-    }
 
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -506,7 +510,12 @@ private fun HeaderItem(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.WarningAmber,
-                                contentDescription = null,
+                                contentDescription =
+                                    pluralStringResource(
+                                        Res.plurals.reconcile_checks_unmet_count,
+                                        failingReconcileCheckCount,
+                                        failingReconcileCheckCount,
+                                    ),
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
@@ -523,38 +532,26 @@ private fun HeaderItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (allowUpload) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(onClick = onUploadRequested),
-                    contentAlignment = Alignment.Center,
+                CircleIconButton(
+                    onClick = onUploadRequested,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Sync,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
             if (allowReconcile) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer)
-                            .clickable(onClick = onReconcileRequested),
-                    contentAlignment = Alignment.Center,
+                CircleIconButton(
+                    onClick = onReconcileRequested,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
             }
@@ -607,6 +604,7 @@ private fun ListItem(
             Modifier
                 .graphicsLayer {
                     scaleX = scaleFactor
+                    scaleY = scaleFactor
                 }.then(modifier)
                 .applyIf(highlight) {
                     background(highlightColor)
@@ -898,14 +896,8 @@ private fun DetailsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         if (allowEdits) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .clickable(onClick = onMoveToPreviousDayRequested),
-                                contentAlignment = Alignment.Center,
+                            CircleIconButton(
+                                onClick = onMoveToPreviousDayRequested,
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowLeft,
@@ -914,7 +906,7 @@ private fun DetailsDialog(
                                 )
                             }
                         } else {
-                            Spacer(modifier = Modifier.size(40.dp))
+                            Spacer(modifier = Modifier.size(48.dp))
                         }
                         Text(
                             text =
@@ -931,14 +923,8 @@ private fun DetailsDialog(
                                     }.padding(8.dp),
                         )
                         if (allowEdits) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .clickable(onClick = onMoveToNextDayRequested),
-                                contentAlignment = Alignment.Center,
+                            CircleIconButton(
+                                onClick = onMoveToNextDayRequested,
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowRight,
@@ -947,7 +933,7 @@ private fun DetailsDialog(
                                 )
                             }
                         } else {
-                            Spacer(modifier = Modifier.size(40.dp))
+                            Spacer(modifier = Modifier.size(48.dp))
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
@@ -983,45 +969,16 @@ private fun DetailsDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         tags.forEach { tag ->
-                            val palette = rememberTagPalette(tag.value, tags)
-                            val isSelected = tag.value == selectedTag
-                            FilterChip(
+                            TagChip(
+                                tagValue = tag.value,
+                                selected = tag.value == selectedTag,
                                 enabled = allowEdits,
-                                selected = isSelected,
                                 onClick = {
                                     onTagClicked(tag.value)
                                     onDismiss()
                                 },
-                                label = {
-                                    val textColor =
-                                        if (isSelected) {
-                                            palette.fgColor
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                    Text(
-                                        text = tag.value,
-                                        color = textColor,
-                                    )
-                                },
-                                leadingIcon = {
-                                    TagIcon(
-                                        iconName = tag.icon ?: Tag.DEFAULT_ICON,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = palette.fgColor,
-                                    )
-                                },
-                                shape = CircleShape,
-                                colors =
-                                    FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        selectedContainerColor = palette.containerBg,
-                                        labelColor = MaterialTheme.colorScheme.onSurface,
-                                        selectedLabelColor = palette.fgColor,
-                                        iconColor = palette.fgColor,
-                                        selectedLeadingIconColor = palette.fgColor,
-                                    ),
-                                border = null,
+                                orderedTags = tags,
+                                iconSize = 18.dp,
                             )
                         }
                     }
@@ -1222,19 +1179,17 @@ private fun SubHeaderItemMenu(
     onUploadRequested: () -> Unit,
 ) {
     Box {
-        Box(
-            modifier =
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onMenuButtonClicked),
-            contentAlignment = Alignment.Center,
+        CircleIconButton(
+            onClick = onMenuButtonClicked,
+            circleSize = 32.dp,
+            touchTargetSize = 40.dp,
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = stringResource(Res.string.menu_content_description),
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DropdownMenu(
