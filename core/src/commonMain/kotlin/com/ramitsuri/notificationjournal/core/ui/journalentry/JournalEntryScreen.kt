@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -531,6 +533,8 @@ private fun DeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(text = stringResource(Res.string.alert))
         },
@@ -538,13 +542,14 @@ private fun DeleteDialog(
             Text(stringResource(Res.string.delete_warning_message))
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     journalEntryForDelete?.let { forDeletion ->
                         onDayGroupAction(DayGroupAction.DeleteEntry(forDeletion))
                     }
                     onDismiss()
                 },
+                shape = CircleShape,
             ) {
                 Text(stringResource(Res.string.ok))
             }
@@ -552,6 +557,7 @@ private fun DeleteDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                shape = CircleShape,
             ) {
                 Text(stringResource(Res.string.cancel))
             }

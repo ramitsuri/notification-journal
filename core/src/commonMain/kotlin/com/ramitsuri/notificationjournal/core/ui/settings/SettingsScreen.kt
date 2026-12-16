@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,10 +28,10 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -506,11 +509,17 @@ private fun AddEditFontSizeItem(
             )
         }
         Spacer(modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onDecreaseClick) {
+        OutlinedButton(
+            onClick = onDecreaseClick,
+            shape = CircleShape,
+        ) {
             Text(text = "-")
         }
         Spacer(modifier = Modifier.width(8.dp))
-        OutlinedButton(onClick = onIncreaseClick) {
+        OutlinedButton(
+            onClick = onIncreaseClick,
+            shape = CircleShape,
+        ) {
             Text(text = "+")
         }
     }
@@ -524,8 +533,11 @@ private fun ForceUploadAllStatusDialog(
     onDone: () -> Unit,
 ) {
     Dialog(onDismissRequest = { }) {
-        Card {
-            Column(modifier = Modifier.padding(16.dp)) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
                 when (forceUploadAllStatus) {
                     is ForceUploadAllStatus.Initial -> {
                         Text(stringResource(Res.string.settings_force_upload_all_initial))
@@ -598,9 +610,12 @@ private fun DataSharingPropertiesDialog(
     }
 
     Dialog(onDismissRequest = onNegativeClick) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -672,6 +687,7 @@ private fun DataSharingPropertiesDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     TextButton(
                         onClick = onApplyDummySyncConfig,
+                        shape = CircleShape,
                     ) {
                         Text("Use Test / Dummy Sync Values")
                     }
@@ -705,16 +721,16 @@ private fun DialogButtonRow(
     ) {
         if (showCancel) {
             TextButton(
-                onClick = {
-                    onNegativeClick()
-                },
+                onClick = onNegativeClick,
+                shape = CircleShape,
             ) {
                 Text(text = stringResource(Res.string.cancel))
             }
             Spacer(modifier = Modifier.width(8.dp))
         }
-        TextButton(
+        Button(
             onClick = onPositiveClick,
+            shape = CircleShape,
         ) {
             Text(text = stringResource(Res.string.ok))
         }
@@ -729,15 +745,19 @@ private fun OtherHostsButton(
     var showOtherHosts by rememberSaveable { mutableStateOf(false) }
     if (otherHosts.isNotEmpty()) {
         Box {
-            IconButton(
-                onClick = { showOtherHosts = true },
+            Box(
                 modifier =
                     Modifier
-                        .size(48.dp),
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable(onClick = { showOtherHosts = true }),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = stringResource(Res.string.more),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             DropdownMenu(
@@ -768,12 +788,15 @@ private fun StatsDialog(
     Dialog(
         onDismissRequest = onStatsRequestToggled,
     ) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(20.dp)
                         .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -814,7 +837,7 @@ private fun StatRow(
 ) {
     val background =
         if (applyBackground) {
-            Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.3f))
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
         } else {
             Modifier
         }
@@ -869,6 +892,8 @@ private fun ExportDirectoryDialog(
     var text by remember { mutableStateOf(currentDirectory) }
     AlertDialog(
         onDismissRequest = { onDirectorySet(text) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(stringResource(Res.string.export_directory_dialog_title)) },
         text = {
             OutlinedTextField(
@@ -878,10 +903,11 @@ private fun ExportDirectoryDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     onDirectorySet(text)
                 },
+                shape = CircleShape,
             ) {
                 Text(stringResource(Res.string.ok))
             }
@@ -891,6 +917,7 @@ private fun ExportDirectoryDialog(
                 onClick = {
                     onDirectorySet(text)
                 },
+                shape = CircleShape,
             ) {
                 Text(stringResource(Res.string.cancel))
             }
@@ -909,9 +936,12 @@ private fun WorkMacDialog(
     onDismissRequest: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.Start,
             ) {
                 Text(
@@ -929,7 +959,10 @@ private fun WorkMacDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = onDismissRequest) {
+                        TextButton(
+                            onClick = onDismissRequest,
+                            shape = CircleShape,
+                        ) {
                             Text(stringResource(Res.string.cancel))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -938,6 +971,7 @@ private fun WorkMacDialog(
                                 onDismissRequest()
                                 onStartWork()
                             },
+                            shape = CircleShape,
                         ) {
                             Text(stringResource(Res.string.settings_work_mac_start))
                         }
@@ -983,6 +1017,7 @@ private fun WorkMacDialog(
                             OutlinedButton(
                                 onClick = onStopWork,
                                 modifier = Modifier.weight(1f),
+                                shape = CircleShape,
                             ) {
                                 Text(stringResource(Res.string.settings_work_mac_stop))
                             }
@@ -990,6 +1025,7 @@ private fun WorkMacDialog(
                             Button(
                                 onClick = onStartWork,
                                 modifier = Modifier.weight(1f),
+                                shape = CircleShape,
                             ) {
                                 Text(stringResource(Res.string.settings_work_mac_connect))
                             }
@@ -1000,6 +1036,7 @@ private fun WorkMacDialog(
                                 onRepairWork()
                             },
                             modifier = Modifier.weight(1f),
+                            shape = CircleShape,
                         ) {
                             Text(stringResource(Res.string.settings_work_mac_repair))
                         }
@@ -1015,13 +1052,17 @@ private fun WorkMacDialog(
                                 onDismissRequest()
                                 onUnpairWork()
                             },
+                            shape = CircleShape,
                         ) {
                             Text(
                                 text = stringResource(Res.string.settings_work_mac_unpair),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(onClick = onDismissRequest) {
+                        TextButton(
+                            onClick = onDismissRequest,
+                            shape = CircleShape,
+                        ) {
                             Text(stringResource(Res.string.close))
                         }
                     }

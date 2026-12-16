@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +51,11 @@ fun Date(
                 usePlatformDefaultWidth = false,
             ),
     ) {
-        Card(modifier = Modifier.padding(16.dp)) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.padding(16.dp),
+        ) {
             fun Long.toLocalDate(): LocalDate =
                 Instant
                     .fromEpochMilliseconds(this)
@@ -121,17 +129,23 @@ fun Date(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = {
-                        onResetDate()
-                        onDismiss()
-                    }) {
+                    TextButton(
+                        onClick = {
+                            onResetDate()
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                    ) {
                         Text(stringResource(Res.string.reset))
                     }
                     onResetDateToToday?.let {
-                        TextButton(onClick = {
-                            onResetDateToToday()
-                            onDismiss()
-                        }) {
+                        TextButton(
+                            onClick = {
+                                onResetDateToToday()
+                                onDismiss()
+                            },
+                            shape = CircleShape,
+                        ) {
                             Text(stringResource(Res.string.today))
                         }
                     }

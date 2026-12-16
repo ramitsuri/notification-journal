@@ -18,9 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -31,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,6 +160,7 @@ fun ImportScreen(
                 FilledTonalButton(
                     onClick = onImportClick,
                     enabled = state.isImportEnabled,
+                    shape = CircleShape,
                 ) {
                     Text(stringResource(Res.string.import))
                 }
@@ -258,12 +262,15 @@ private fun ImportStatus(
                 dismissOnClickOutside = false,
             ),
     ) {
-        Card {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (status) {
@@ -276,6 +283,7 @@ private fun ImportStatus(
                                     Res.string.import_status_in_progress,
                                     status.importCount,
                                 ),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
 
@@ -287,12 +295,17 @@ private fun ImportStatus(
                                     status.importCount,
                                     status.daysCount,
                                 ),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(onClick = onCompletedAcknowledged) {
+                            Button(
+                                onClick = onCompletedAcknowledged,
+                                shape = CircleShape,
+                            ) {
                                 Text(stringResource(Res.string.ok))
                             }
                         }

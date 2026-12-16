@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -753,6 +754,8 @@ private fun ReconcileAllConfirmationDialog(
     if (showReconcileAllConfirmation) {
         AlertDialog(
             onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(text = stringResource(Res.string.reconcile_all))
             },
@@ -776,11 +779,12 @@ private fun ReconcileAllConfirmationDialog(
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         onDismiss()
                         onReconcileAll(uploadOnSuccess)
                     },
+                    shape = CircleShape,
                 ) {
                     Text(stringResource(Res.string.proceed))
                 }
@@ -788,6 +792,7 @@ private fun ReconcileAllConfirmationDialog(
             dismissButton = {
                 TextButton(
                     onClick = onDismiss,
+                    shape = CircleShape,
                 ) {
                     Text(stringResource(Res.string.cancel))
                 }

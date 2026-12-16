@@ -2,8 +2,10 @@ package com.ramitsuri.notificationjournal.core.ui.log
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,10 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -30,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,7 +49,6 @@ import co.touchlab.kermit.Severity
 import com.ramitsuri.notificationjournal.core.log.LogData
 import com.ramitsuri.notificationjournal.core.model.logs.LogsViewState
 import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
-import com.ramitsuri.notificationjournal.core.ui.fullBorder
 import com.ramitsuri.notificationjournal.core.utils.formatTimeForLogs
 import kotlinx.datetime.TimeZone
 import notificationjournal.core.generated.resources.Res
@@ -87,13 +91,21 @@ fun LogScreen(
                 onBackClick = onBackClick,
                 scrollBehavior = null,
                 actions = {
-                    Row {
-                        IconButton(onClick = onClearLogsClick) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteForever,
-                                contentDescription = null,
-                            )
-                        }
+                    Box(
+                        modifier =
+                            Modifier
+                                .padding(end = 12.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onClearLogsClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteForever,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 },
             )
@@ -110,12 +122,14 @@ fun LogScreen(
                     FilterChip(
                         selected = true,
                         onClick = onUnselectAllTags,
+                        shape = CircleShape,
                         label = { Text(text = stringResource(Res.string.unselect_all)) },
                     )
                 } else {
                     FilterChip(
                         selected = true,
                         onClick = onSelectAllTags,
+                        shape = CircleShape,
                         label = { Text(text = stringResource(Res.string.select_all)) },
                     )
                 }
@@ -125,6 +139,7 @@ fun LogScreen(
                         onClick = {
                             onTagClick(it.value)
                         },
+                        shape = CircleShape,
                         label = { Text(text = it.value) },
                     )
                 }
@@ -149,90 +164,90 @@ private fun LogItem(
     logData: LogData,
     timeZone: TimeZone,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .fullBorder(1.dp, MaterialTheme.colorScheme.outline, 16.dp)
-                .padding(16.dp),
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        var showStackTrace by remember { mutableStateOf(false) }
+        Column(
+            modifier = Modifier.padding(16.dp),
+        ) {
+            var showStackTrace by remember { mutableStateOf(false) }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        style = MaterialTheme.typography.labelSmall,
-                        text =
-                            formatTimeForLogs(
-                                toFormat = logData.time,
-                                timeZone = timeZone,
-                                amString = stringResource(Res.string.am),
-                                pmString = stringResource(Res.string.pm),
-                            ),
-                    )
-                    Text(
-                        text = "\u2022",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    Text(
-                        text = logData.severity.name.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color =
-                            when (logData.severity) {
-                                Severity.Error, Severity.Assert -> MaterialTheme.colorScheme.error
-                                Severity.Warn -> MaterialTheme.colorScheme.tertiary
-                                Severity.Debug, Severity.Verbose -> MaterialTheme.colorScheme.outline
-                                Severity.Info -> MaterialTheme.colorScheme.primary
-                            },
-                    )
-                    if (logData.tag.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            style = MaterialTheme.typography.labelSmall,
+                            text =
+                                formatTimeForLogs(
+                                    toFormat = logData.time,
+                                    timeZone = timeZone,
+                                    amString = stringResource(Res.string.am),
+                                    pmString = stringResource(Res.string.pm),
+                                ),
+                        )
                         Text(
                             text = "\u2022",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                         Text(
-                            text = logData.tag,
+                            text = logData.severity.name.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
+                            color =
+                                when (logData.severity) {
+                                    Severity.Error, Severity.Assert -> MaterialTheme.colorScheme.error
+                                    Severity.Warn -> MaterialTheme.colorScheme.tertiary
+                                    Severity.Debug, Severity.Verbose -> MaterialTheme.colorScheme.outline
+                                    Severity.Info -> MaterialTheme.colorScheme.primary
+                                },
+                        )
+                        if (logData.tag.isNotEmpty()) {
+                            Text(
+                                text = "\u2022",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            Text(
+                                text = logData.tag,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    Text(
+                        style = MaterialTheme.typography.bodyMedium,
+                        text = logData.message,
+                    )
+                }
+                if (logData.errorMessage != null || logData.stackTrace != null) {
+                    IconButton(onClick = { showStackTrace = !showStackTrace }) {
+                        Icon(
+                            imageVector =
+                                if (showStackTrace) {
+                                    Icons.Default.ArrowDropUp
+                                } else {
+                                    Icons.Default.ArrowDropDown
+                                },
+                            contentDescription = null,
                         )
                     }
                 }
-                Text(
-                    style = MaterialTheme.typography.bodyMedium,
-                    text = logData.message,
-                )
             }
-            if (logData.errorMessage != null || logData.stackTrace != null) {
-                IconButton(onClick = { showStackTrace = !showStackTrace }) {
-                    Icon(
-                        imageVector =
-                            if (showStackTrace) {
-                                Icons.Default.ArrowDropUp
-                            } else {
-                                Icons.Default.ArrowDropDown
-                            },
-                        contentDescription = null,
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(showStackTrace) {
-            Column {
-                logData.errorMessage?.let {
-                    Text(
-                        style = MaterialTheme.typography.bodySmall,
-                        text = it,
-                    )
-                }
-                logData.stackTrace?.let {
-                    Text(
-                        style = MaterialTheme.typography.bodySmall,
-                        text = it,
-                    )
+            AnimatedVisibility(showStackTrace) {
+                Column {
+                    logData.errorMessage?.let {
+                        Text(
+                            style = MaterialTheme.typography.bodySmall,
+                            text = it,
+                        )
+                    }
+                    logData.stackTrace?.let {
+                        Text(
+                            style = MaterialTheme.typography.bodySmall,
+                            text = it,
+                        )
+                    }
                 }
             }
         }
