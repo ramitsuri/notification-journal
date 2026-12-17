@@ -1,6 +1,12 @@
 package com.ramitsuri.notificationjournal
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.window.WindowDraggableArea
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,19 +92,23 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = "Journal",
             state = windowState,
+            undecorated = true,
+            transparent = true,
         ) {
-            LaunchedEffect(window.rootPane) {
-                with(window.rootPane) {
-                    putClientProperty("apple.awt.transparentTitleBar", true)
-                    putClientProperty("apple.awt.fullWindowContent", true)
+            WindowDraggableArea {
+                NotificationJournalTheme {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        NavGraph(
+                            navigator = navigator,
+                            isDesktop = graph.isDesktop,
+                            navFactories = graph,
+                        )
+                    }
                 }
-            }
-            NotificationJournalTheme {
-                NavGraph(
-                    navigator = navigator,
-                    isDesktop = graph.isDesktop,
-                    navFactories = graph,
-                )
             }
             LaunchedEffect(windowState) {
                 snapshotFlow { windowState.size }
