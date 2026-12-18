@@ -255,7 +255,6 @@ class JournalEntryViewModel
             viewModelScope.launch {
                 val datesToUnreconcile =
                     tagGroup.entries
-                        .filter { it.reconciled }
                         .map { it.entryTime.date }
                         .distinct()
                 tagGroup.entries.forEach { journalEntry ->
@@ -273,7 +272,6 @@ class JournalEntryViewModel
             viewModelScope.launch {
                 val datesToUnreconcile =
                     tagGroup.entries
-                        .filter { it.reconciled }
                         .map { it.entryTime.date }
                         .distinct()
                 tagGroup.entries.forEach { journalEntry ->
@@ -444,7 +442,7 @@ class JournalEntryViewModel
             val newDate = entryTime.date
             viewModelScope.launch {
                 repository.update(journalEntry.copy(entryTime = entryTime, reconciled = false))
-                if (journalEntry.reconciled && oldDate != newDate) {
+                if (oldDate != newDate) {
                     repository.markUnreconciled(oldDate)
                 }
             }

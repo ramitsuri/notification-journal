@@ -139,7 +139,7 @@ class EditJournalEntryViewModel
                         reconciled = false,
                     )
                 repository.updateText(updatedEntry)
-                if (entry.reconciled && entry.entryTime.date != dateTime.date) {
+                if (entry.entryTime.date != dateTime.date) {
                     repository.markUnreconciled(entry.entryTime.date)
                 }
                 _saved.update {

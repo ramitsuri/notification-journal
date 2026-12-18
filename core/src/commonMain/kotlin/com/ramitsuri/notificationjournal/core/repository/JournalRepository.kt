@@ -160,7 +160,6 @@ class JournalRepository(
     suspend fun delete(entries: List<JournalEntry>) {
         val datesToUnreconcile =
             entries
-                .filter { it.reconciled }
                 .map { it.entryTime.date }
                 .distinct()
         update(entries.map { it.copy(deleted = true) })
@@ -297,7 +296,7 @@ class JournalRepository(
 
         if (selectedConflict != null) {
             update(newEntry)
-            if (entry.reconciled && entry.entryTime.date != newEntry.entryTime.date) {
+            if (entry.entryTime.date != newEntry.entryTime.date) {
                 markUnreconciled(entry.entryTime.date)
             }
         }
