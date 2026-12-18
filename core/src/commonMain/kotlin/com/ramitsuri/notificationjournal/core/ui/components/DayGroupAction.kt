@@ -5,7 +5,6 @@ import com.ramitsuri.notificationjournal.core.model.TagGroup
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
-import kotlin.time.Duration
 
 sealed interface DayGroupAction {
     data class AddEntry(
@@ -15,26 +14,6 @@ sealed interface DayGroupAction {
     ) : DayGroupAction
 
     data class EditEntry(
-        val entry: JournalEntry,
-    ) : DayGroupAction
-
-    data class DeleteEntry(
-        val entry: JournalEntry,
-    ) : DayGroupAction
-
-    data class MoveEntryToNextDay(
-        val entry: JournalEntry,
-    ) : DayGroupAction
-
-    data class MoveEntryToPreviousDay(
-        val entry: JournalEntry,
-    ) : DayGroupAction
-
-    data class DuplicateEntry(
-        val entry: JournalEntry,
-    ) : DayGroupAction
-
-    data class UploadEntry(
         val entry: JournalEntry,
     ) : DayGroupAction
 
@@ -62,11 +41,6 @@ sealed interface DayGroupAction {
         val tagGroup: TagGroup,
     ) : DayGroupAction
 
-    data class EditTag(
-        val entry: JournalEntry,
-        val tag: String,
-    ) : DayGroupAction
-
     data class MoveTagGroupToNextDay(
         val tagGroup: TagGroup,
     ) : DayGroupAction
@@ -87,11 +61,6 @@ sealed interface DayGroupAction {
 
     data class CopyTagGroup(
         val tagGroup: TagGroup,
-    ) : DayGroupAction
-
-    data class Notify(
-        val entry: JournalEntry,
-        val inTime: Duration,
     ) : DayGroupAction
 
     data object ReconcileDayGroup : DayGroupAction

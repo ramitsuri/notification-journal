@@ -6,7 +6,6 @@ import co.touchlab.kermit.Logger
 import com.ramitsuri.notificationjournal.core.data.ReconcileCheckDao
 import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.data.VoiceNoteDao
-import com.ramitsuri.notificationjournal.core.di.PlatformConfig
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
@@ -22,7 +21,6 @@ import com.ramitsuri.notificationjournal.core.repository.ExportRepository
 import com.ramitsuri.notificationjournal.core.repository.JournalRepository
 import com.ramitsuri.notificationjournal.core.sync.AppLifecycleCoordinator
 import com.ramitsuri.notificationjournal.core.ui.components.EntryDayHighlight
-import com.ramitsuri.notificationjournal.core.utils.JournalEntryNotificationHelper
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import com.ramitsuri.notificationjournal.core.utils.combine
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDateWithYearSuspend
@@ -82,8 +80,6 @@ class JournalEntryViewModel
         webSocketHelper: WebSocketHelper,
         voiceNoteDao: VoiceNoteDao,
         private val lifecycleCoordinator: AppLifecycleCoordinator,
-        platformConfig: PlatformConfig,
-        private val notificationHelper: JournalEntryNotificationHelper?,
     ) : ViewModel() {
         sealed interface Mode {
             val initialDate: LocalDate
@@ -107,8 +103,6 @@ class JournalEntryViewModel
 
         private val isBrowseMode: Boolean = mode is Mode.Browse
         private val highlightEntryId: String? = mode.highlightEntryId
-
-        private val allowNotify: Boolean = platformConfig.allowJournalEntryNotify
 
         private val contentForCopy: MutableStateFlow<String> = MutableStateFlow("")
         private val selectedDate: MutableStateFlow<LocalDate> = MutableStateFlow(mode.initialDate)
@@ -211,7 +205,6 @@ class JournalEntryViewModel
                     showConflictDiffInline = showConflictDiffInline,
                     contentForCopy = contentForCopy,
                     showEmptyTags = effectiveShowEmptyTags,
-                    allowNotify = if (isLocked) false else allowNotify,
                     isConnected = isConnected,
                     voiceNotes = voiceNotes,
                     failingReconcileChecks = failingReconcileChecks,
@@ -280,40 +273,10 @@ class JournalEntryViewModel
         private val currentDayGroup: DayGroup?
             get() = state.value.dayGroup?.takeIf { it.date == selectedDate.value }
 
-        fun delete(journalEntry: JournalEntry) {
-            viewModelScope.launch {
-                repository.delete(journalEntry)
-            }
-        }
-
         fun delete(tagGroup: TagGroup) {
             viewModelScope.launch {
                 repository.delete(tagGroup.entries)
             }
-        }
-
-        fun editTag(
-            journalEntry: JournalEntry,
-            tag: String,
-        ) {
-            if (journalEntry.tag == tag) {
-                return
-            }
-            viewModelScope.launch {
-                repository.update(journalEntry.copy(tag = tag, reconciled = false))
-            }
-        }
-
-        fun moveToPreviousDay(journalEntry: JournalEntry) {
-            val currentEntryTime = journalEntry.entryTime
-            val previousDayTime = currentEntryTime.minus(1.days)
-            setDate(journalEntry, previousDayTime)
-        }
-
-        fun moveToNextDay(journalEntry: JournalEntry) {
-            val currentEntryTime = journalEntry.entryTime
-            val nextDayTime = currentEntryTime.plus(1.days)
-            setDate(journalEntry, nextDayTime)
         }
 
         // Move it down in the list of entries that are ordered by ascending of display time
@@ -486,12 +449,6 @@ class JournalEntryViewModel
             }
         }
 
-        fun upload(entry: JournalEntry) {
-            viewModelScope.launch {
-                repository.upload(listOf(entry))
-            }
-        }
-
         fun sync() {
             Logger.withTag(TAG).d { "Attempting to sync" }
             viewModelScope.launch {
@@ -636,27 +593,6 @@ class JournalEntryViewModel
             lifecycleCoordinator.resetReceiveHelper(resetWebsocket = true)
         }
 
-        fun notify(
-            entry: JournalEntry,
-            inTime: Duration,
-        ) {
-            notificationHelper?.show(entry, inTime)
-        }
-
-        private fun setDate(
-            journalEntry: JournalEntry,
-            entryTime: LocalDateTime,
-        ) {
-            val oldDate = journalEntry.entryTime.date
-            val newDate = entryTime.date
-            viewModelScope.launch {
-                repository.update(journalEntry.copy(entryTime = entryTime, reconciled = false))
-                if (oldDate != newDate) {
-                    repository.markUnreconciled(oldDate)
-                }
-            }
-        }
-
         private fun reconcile(dayGroup: DayGroup) {
             viewModelScope.launch {
                 export(listOf(dayGroup))
@@ -730,7 +666,6 @@ data class ViewState(
     val showConflictDiffInline: Boolean = false,
     val contentForCopy: String = "",
     val showEmptyTags: Boolean = false,
-    val allowNotify: Boolean = false,
     val isConnected: Boolean = false,
     val voiceNotes: List<VoiceNote> = listOf(),
     val failingReconcileChecks: List<ReconcileCheck> = listOf(),

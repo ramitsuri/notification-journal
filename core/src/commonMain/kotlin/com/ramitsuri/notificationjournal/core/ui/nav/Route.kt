@@ -40,8 +40,6 @@ sealed interface Route : NavKey {
     data class AddEntry private constructor(
         @SerialName("received_text")
         val receivedText: String? = null,
-        @SerialName("duplicate_from_entry_id")
-        val duplicateFromEntryId: String? = null,
         @SerialName("date_arg")
         val date: LocalDate? = null,
         @SerialName("time_arg")
@@ -72,11 +70,6 @@ sealed interface Route : NavKey {
                 time = time,
                 tag = tag,
             )
-
-            fun fromDuplicateEntryId(entryId: String) =
-                AddEntry(
-                    duplicateFromEntryId = entryId,
-                )
         }
     }
 

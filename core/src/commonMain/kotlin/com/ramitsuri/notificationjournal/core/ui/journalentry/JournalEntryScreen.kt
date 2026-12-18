@@ -491,7 +491,6 @@ fun JournalEntryScreen(
                                         tags = state.tags,
                                         showEmptyTags = state.showEmptyTags,
                                         showConflictDiffInline = state.showConflictDiffInline,
-                                        allowNotify = state.allowNotify,
                                         isLocked = state.isLocked,
                                         highlight = state.highlight,
                                         reorderingTag = state.reorderingTag,
@@ -1001,7 +1000,6 @@ private fun List(
     tags: List<Tag>,
     showEmptyTags: Boolean,
     showConflictDiffInline: Boolean,
-    allowNotify: Boolean,
     isLocked: Boolean,
     highlight: EntryDayHighlight?,
     reorderingTag: String?,
@@ -1032,7 +1030,6 @@ private fun List(
                     showHeader = false,
                 )
             },
-        allowNotify = allowNotify,
         showContent = showContent,
         entryDayHighlight = highlight,
         failingReconcileCheckCount = failingReconcileCheckCount,

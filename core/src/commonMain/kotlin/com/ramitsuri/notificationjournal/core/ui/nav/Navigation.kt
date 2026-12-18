@@ -608,28 +608,12 @@ private fun handleDayGroupAction(
             viewModel.onCopy(action.tagGroup)
         }
 
-        is DayGroupAction.DeleteEntry -> {
-            viewModel.delete(action.entry)
-        }
-
         is DayGroupAction.DeleteTagGroup -> {
             viewModel.delete(action.tagGroup)
         }
 
-        is DayGroupAction.DuplicateEntry -> {
-            navigator.navigate(Route.AddEntry.fromDuplicateEntryId(entryId = action.entry.id))
-        }
-
         is DayGroupAction.EditEntry -> {
             navigator.navigate(Route.EditEntry(entryId = action.entry.id))
-        }
-
-        is DayGroupAction.EditTag -> {
-            viewModel.editTag(action.entry, action.tag)
-        }
-
-        is DayGroupAction.UploadEntry -> {
-            viewModel.upload(action.entry)
         }
 
         is DayGroupAction.UploadTagGroup -> {
@@ -646,14 +630,6 @@ private fun handleDayGroupAction(
 
         is DayGroupAction.MoveEntryToBottom -> {
             viewModel.moveToBottom(action.entry, action.tagGroup)
-        }
-
-        is DayGroupAction.MoveEntryToNextDay -> {
-            viewModel.moveToNextDay(action.entry)
-        }
-
-        is DayGroupAction.MoveEntryToPreviousDay -> {
-            viewModel.moveToPreviousDay(action.entry)
         }
 
         is DayGroupAction.MoveEntryToTop -> {
@@ -674,10 +650,6 @@ private fun handleDayGroupAction(
 
         is DayGroupAction.ResolveConflict -> {
             viewModel.resolveConflict(action.entry, action.conflict)
-        }
-
-        is DayGroupAction.Notify -> {
-            viewModel.notify(action.entry, action.inTime)
         }
 
         is DayGroupAction.EnterReorderMode -> {

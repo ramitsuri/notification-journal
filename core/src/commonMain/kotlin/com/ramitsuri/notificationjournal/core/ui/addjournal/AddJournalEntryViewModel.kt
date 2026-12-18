@@ -61,7 +61,6 @@ class AddJournalEntryViewModel
             } else {
                 URLDecoder.decode(arg.receivedText, "UTF-8")
             }
-        private val duplicateFromEntryId: String? = arg.duplicateFromEntryId
 
         private val dateTime =
             arg.date
@@ -88,7 +87,6 @@ class AddJournalEntryViewModel
         init {
             loadTags()
             loadTemplates()
-            loadFromDuplicateEntryId()
             loadCorrections()
             loadSuggestions()
             loadFontSize()
@@ -294,19 +292,6 @@ class AddJournalEntryViewModel
                             templatesDao
                                 .getAll()
                                 .plus(JournalEntryTemplate.getShortcutTemplates()),
-                    )
-                }
-            }
-        }
-
-        private fun loadFromDuplicateEntryId() {
-            val id = duplicateFromEntryId ?: return
-            viewModelScope.launch {
-                val fromEntry = repository.get(id) ?: return@launch
-                _state.update {
-                    it.copy(
-                        textFieldState = TextFieldState(fromEntry.text),
-                        selectedTag = fromEntry.tag,
                     )
                 }
             }

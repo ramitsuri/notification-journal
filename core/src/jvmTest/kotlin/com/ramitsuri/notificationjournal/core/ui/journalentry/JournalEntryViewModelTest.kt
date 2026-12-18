@@ -1,7 +1,6 @@
 package com.ramitsuri.notificationjournal.core.ui.journalentry
 
 import com.ramitsuri.notificationjournal.core.data.ReconcileCheckDao
-import com.ramitsuri.notificationjournal.core.di.PlatformConfig
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckMatchType
@@ -583,7 +582,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 }
             assertEquals(listOf(feelingCheck), stillFailingState.failingReconcileChecks)
 
-            viewModel.editTag(untaggedFeelingEntry, "Feeling")
+            repository.update(untaggedFeelingEntry.copy(tag = "Feeling"))
 
             val passingState =
                 viewModel.state.first { state ->
@@ -600,7 +599,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 }
             assertEquals(listOf(feelingCheck), editedFailureState.failingReconcileChecks)
 
-            viewModel.delete(healthEntry)
+            repository.delete(healthEntry)
 
             val bothFailingState =
                 viewModel.state.first { state ->
@@ -608,7 +607,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 }
             assertEquals(setOf(healthCheck, feelingCheck), bothFailingState.failingReconcileChecks.toSet())
 
-            viewModel.delete(db.journalEntryDao().get("entry-feeling")!!)
+            repository.delete(db.journalEntryDao().get("entry-feeling")!!)
 
             val emptyDayState =
                 viewModel.state.first { state ->
@@ -953,64 +952,7 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-    @Test
-    fun `editTag on reconciled entry sets reconciled false and date appears in not reconciled flow`() =
-        runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val viewModel = createViewModel()
-            val collectJob =
-                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
-            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
-            db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Work"))
-            val entry =
-                JournalEntry(
-                    id = "entry-1",
-                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
-                    text = "Woke up at 7",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            db.journalEntryDao().insert(entry)
-            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
-
-            viewModel.editTag(entry, "Work")
-
-            val notReconciledDates = repository.getNotReconciledDatesFlow().first { it.isNotEmpty() }
-            assertEquals(listOf(testDate), notReconciledDates)
-
-            val updatedEntry = db.journalEntryDao().get("entry-1")!!
-            assertFalse(updatedEntry.reconciled)
-            assertEquals("Work", updatedEntry.tag)
-            collectJob.cancel()
-        }
-
-    @Test
-    fun `editTag with same tag performs zero DB writes`() =
-        runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val viewModel = createViewModel()
-            val collectJob =
-                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
-
-            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
-            val entry =
-                JournalEntry(
-                    id = "entry-1",
-                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
-                    text = "Woke up at 7",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            db.journalEntryDao().insert(entry)
-
-            viewModel.editTag(entry, "Health")
-
-            val updatedEntry = db.journalEntryDao().get("entry-1")!!
-            assertTrue(updatedEntry.reconciled)
-            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
-            collectJob.cancel()
-        }
 
     @Test
     fun `reordering reconciled entry sets reconciled false and date appears in not reconciled flow`() =
@@ -1179,45 +1121,7 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-    @Test
-    fun `moving single reconciled entry to previous day unreconciles both source and destination dates`() =
-        runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val viewModel = createViewModel()
-            val collectJob =
-                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
-            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
-            val entry1 =
-                JournalEntry(
-                    id = "entry-1",
-                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
-                    text = "First",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            val entry2 =
-                JournalEntry(
-                    id = "entry-2",
-                    entryTime = LocalDateTime(2025, 1, 7, 10, 0),
-                    text = "Second",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            db.journalEntryDao().insert(listOf(entry1, entry2))
-
-            viewModel.moveToPreviousDay(entry1)
-
-            val notReconciledDates = repository.getNotReconciledDatesFlow().first { it.size == 2 }.sorted()
-            val previousDate = LocalDate(2025, 1, 6)
-            assertEquals(listOf(previousDate, testDate), notReconciledDates)
-
-            val movedEntry = db.journalEntryDao().get("entry-1")!!
-            assertFalse(movedEntry.reconciled)
-            val remainingEntry = db.journalEntryDao().get("entry-2")!!
-            assertFalse(remainingEntry.reconciled)
-            collectJob.cancel()
-        }
 
     @Test
     fun `moving tag group of reconciled entries to next day unreconciles source and destination dates`() =
@@ -1266,44 +1170,7 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-    @Test
-    fun `delete single reconciled entry marks remaining entries on date unreconciled`() =
-        runTest {
-            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-            val viewModel = createViewModel()
-            val collectJob =
-                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
-            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
-            val entry1 =
-                JournalEntry(
-                    id = "entry-1",
-                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
-                    text = "First",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            val entry2 =
-                JournalEntry(
-                    id = "entry-2",
-                    entryTime = LocalDateTime(2025, 1, 7, 10, 0),
-                    text = "Second",
-                    tag = "Health",
-                    reconciled = true,
-                )
-            db.journalEntryDao().insert(listOf(entry1, entry2))
-
-            viewModel.delete(entry1)
-
-            val notReconciledDates = repository.getNotReconciledDatesFlow().first { it.isNotEmpty() }
-            assertEquals(listOf(testDate), notReconciledDates)
-
-            val deletedEntry = db.journalEntryDao().get("entry-1")!!
-            assertTrue(deletedEntry.deleted)
-            val remainingEntry = db.journalEntryDao().get("entry-2")!!
-            assertFalse(remainingEntry.reconciled)
-            collectJob.cancel()
-        }
 
     @Test
     fun `delete tag group of reconciled entries marks remaining entries on date unreconciled`() =
@@ -1443,7 +1310,6 @@ class JournalEntryViewModelTest : BaseTest() {
             assertTrue(state.isBrowseMode)
             assertTrue(state.isLocked)
             assertFalse(state.showEmptyTags)
-            assertFalse(state.allowNotify)
             collectJob.cancel()
         }
 
@@ -1797,7 +1663,7 @@ class JournalEntryViewModelTest : BaseTest() {
             viewModel.state.first { !it.isLocked }
 
             // Edit entry -> Ticket 02 lazy unreconcile
-            viewModel.editTag(entry, "Personal")
+            repository.update(entry.copy(tag = "Personal", reconciled = false))
             val unreconciledEntry =
                 viewModel.state.first {
                     db.journalEntryDao().get("e1")?.reconciled == false
@@ -2131,7 +1997,7 @@ class JournalEntryViewModelTest : BaseTest() {
             // Test 5: Auto-exit when tag group entries drop below 2
             viewModel.enterReorderMode("Work")
             assertEquals("Work", viewModel.state.first { it.reorderingTag != null }.reorderingTag)
-            viewModel.delete(entryW1)
+            repository.delete(entryW1)
             assertNull(viewModel.state.first { it.dayGroup?.tagGroups?.firstOrNull { g -> g.tag == "Work" }?.entries?.size == 1 }.reorderingTag)
 
             collectJob.cancel()
@@ -2185,8 +2051,6 @@ class JournalEntryViewModelTest : BaseTest() {
             webSocketHelper = webSocketHelper,
             voiceNoteDao = db.voiceNoteDao(),
             lifecycleCoordinator = lifecycleCoordinator,
-            platformConfig = PlatformConfig(isDesktop = true, allowJournalImport = true),
-            notificationHelper = null,
         )
     }
 }
