@@ -30,4 +30,10 @@ sealed interface EntryScreenAction {
     data object ShowFailingReconcileChecksDialog : EntryScreenAction
 
     data object DismissFailingReconcileChecksDialog : EntryScreenAction
+
+    data object RequestUnlock : EntryScreenAction
+
+    data object ConfirmUnlock : EntryScreenAction
+
+    data object CancelUnlock : EntryScreenAction
 }

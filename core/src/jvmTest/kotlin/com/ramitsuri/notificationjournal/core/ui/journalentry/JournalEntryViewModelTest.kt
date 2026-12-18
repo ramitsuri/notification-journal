@@ -34,6 +34,7 @@ import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -1602,6 +1603,152 @@ class JournalEntryViewModelTest : BaseTest() {
 
             val stateOtherDate = viewModel.state.first { it.dayGroup?.date == otherDate }
             assertNull(stateOtherDate.highlight)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testUnlockConfirmationFlowAndZeroDbWrites() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            tagsDao.clearAndInsert(listOf(tag1))
+
+            val date = LocalDate(2025, 1, 15)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "reconciled entry",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            val initialState = viewModel.state.first { it.dayGroup?.tagGroups?.isNotEmpty() == true }
+            assertTrue(initialState.isLocked)
+            assertFalse(initialState.showUnlockConfirmDialog)
+
+            // Request unlock -> opens confirm dialog
+            viewModel.requestUnlock()
+            val dialogState = viewModel.state.first { it.showUnlockConfirmDialog }
+            assertTrue(dialogState.isLocked)
+
+            // Cancel unlock -> closes dialog, stays locked
+            viewModel.cancelUnlock()
+            val cancelledState = viewModel.state.first { !it.showUnlockConfirmDialog }
+            assertTrue(cancelledState.isLocked)
+
+            // Request and confirm unlock -> unlocks editing with zero DB writes
+            viewModel.requestUnlock()
+            viewModel.confirmUnlock()
+            val unlockedState = viewModel.state.first { !it.isLocked }
+            assertFalse(unlockedState.showUnlockConfirmDialog)
+
+            // Zero DB writes verification
+            assertTrue(db.journalEntryDao().get("e1")!!.reconciled)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testLockResetOnDateSelected() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            tagsDao.clearAndInsert(listOf(tag1))
+
+            val dateA = LocalDate(2025, 1, 15)
+            val dateB = LocalDate(2025, 1, 14)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "reconciled entry",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = dateA))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            viewModel.state.first { it.dayGroup?.date == dateA && it.isLocked }
+            viewModel.requestUnlock()
+            viewModel.confirmUnlock()
+            viewModel.state.first { it.dayGroup?.date == dateA && !it.isLocked }
+
+            // Switch date -> resets lock state
+            viewModel.onDateSelected(dateB)
+            viewModel.state.first { it.dayGroup?.date == dateB }
+
+            // Return to dateA -> locked again
+            viewModel.onDateSelected(dateA)
+            val reLockedState = viewModel.state.first { it.dayGroup?.date == dateA && it.isLocked }
+            assertTrue(reLockedState.isLocked)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testFullEditAndReconcileInBrowseMode() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            val tag2 = Tag(id = "2", value = "Personal", order = 2, icon = "person")
+            tagsDao.clearAndInsert(listOf(tag1, tag2))
+
+            val date = LocalDate(2025, 1, 15)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "reconciled entry",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            viewModel.state.first { it.dayGroup?.date == date && it.isLocked }
+            viewModel.requestUnlock()
+            viewModel.confirmUnlock()
+            viewModel.state.first { !it.isLocked }
+
+            // Edit entry -> Ticket 02 lazy unreconcile
+            viewModel.editTag(entry, "Personal")
+            val unreconciledEntry =
+                viewModel.state.first {
+                    db.journalEntryDao().get("e1")?.reconciled == false
+                }
+            assertNotNull(unreconciledEntry)
+
+            // Reconcile -> exports & updates DB to reconciled = true & re-locks in place
+            viewModel.onReconcile()
+            viewModel.state.first {
+                db.journalEntryDao().get("e1")?.reconciled == true
+            }
+
+            val finalState = viewModel.state.first { it.dayGroup?.date == date && it.isLocked }
+            assertTrue(finalState.isLocked)
+            assertEquals(date, finalState.dayGroup?.date)
 
             collectJob.cancel()
         }

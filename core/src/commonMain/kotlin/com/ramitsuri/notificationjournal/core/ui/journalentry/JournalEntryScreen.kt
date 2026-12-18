@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.AlertDialog
@@ -120,7 +122,12 @@ import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.no_items
 import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.previous_day
+import notificationjournal.core.generated.resources.reconcile
 import notificationjournal.core.generated.resources.reconcile_anyway
+import notificationjournal.core.generated.resources.sync_day
+import notificationjournal.core.generated.resources.unlock
+import notificationjournal.core.generated.resources.unlock_day_message
+import notificationjournal.core.generated.resources.unlock_day_title
 import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
@@ -194,6 +201,13 @@ fun JournalEntryScreen(
             journalEntryForDelete = journalEntryForDelete,
             onDismiss = { journalEntryForDelete = null },
             onDayGroupAction = onDayGroupAction,
+        )
+    }
+
+    if (state.showUnlockConfirmDialog) {
+        UnlockConfirmDialog(
+            onConfirm = { onEntryScreenAction(EntryScreenAction.ConfirmUnlock) },
+            onDismiss = { onEntryScreenAction(EntryScreenAction.CancelUnlock) },
         )
     }
 
@@ -327,7 +341,7 @@ fun JournalEntryScreen(
                     JournalFab(
                         modifier = Modifier.padding(bottom = 32.dp),
                         isLocked = true,
-                        onClick = { },
+                        onClick = { onEntryScreenAction(EntryScreenAction.RequestUnlock) },
                     )
                 } else {
                     val displayDate =
@@ -698,6 +712,40 @@ private fun DeleteDialog(
 }
 
 @Composable
+private fun UnlockConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(text = stringResource(Res.string.unlock_day_title))
+        },
+        text = {
+            Text(text = stringResource(Res.string.unlock_day_message))
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = CircleShape,
+            ) {
+                Text(text = stringResource(Res.string.unlock))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+            ) {
+                Text(text = stringResource(Res.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
 private fun Toolbar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     showBackButton: Boolean,
@@ -783,6 +831,31 @@ private fun Toolbar(
                         val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
                         val isPreviousEnabled = displayDate != null && displayDate > minDate
                         val isNextEnabled = displayDate != null && displayDate < today
+
+                        if (!isLocked && showDayActions) {
+                            CircleIconButton(
+                                onClick = onReconcileClicked,
+                                circleSize = 36.dp,
+                                touchTargetSize = 42.dp,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = stringResource(Res.string.reconcile),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            CircleIconButton(
+                                onClick = onSyncDayClicked,
+                                circleSize = 36.dp,
+                                touchTargetSize = 42.dp,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Sync,
+                                    contentDescription = stringResource(Res.string.sync_day),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
 
                         CircleIconButton(
                             onClick = { onPreviousDayClicked?.invoke() },

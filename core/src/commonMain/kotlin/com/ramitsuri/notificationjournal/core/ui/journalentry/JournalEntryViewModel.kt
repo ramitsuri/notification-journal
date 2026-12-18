@@ -106,6 +106,8 @@ class JournalEntryViewModel
         private val selectedDate: MutableStateFlow<LocalDate> = MutableStateFlow(mode.initialDate)
         private val reconcileDialogState: MutableStateFlow<ReconcileDialogState?> = MutableStateFlow(null)
         private val showFailingReconcileChecksDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
+        private val isBrowseEditingUnlocked: MutableStateFlow<Boolean> = MutableStateFlow(false)
+        private val showUnlockConfirmDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
         val state: StateFlow<ViewState> =
             combine(
@@ -123,6 +125,8 @@ class JournalEntryViewModel
                 showFailingReconcileChecksDialog,
                 tagsDao.getAllFlow(),
                 reconcileCheckDao.getAllFlow(),
+                isBrowseEditingUnlocked,
+                showUnlockConfirmDialog,
             ) {
                 contentForCopy,
                 (date, entries),
@@ -136,6 +140,8 @@ class JournalEntryViewModel
                 showFailingChecksDialog,
                 tags,
                 reconcileChecks,
+                isBrowseEditingUnlocked,
+                showUnlockConfirmDialog,
                 ->
                 val entryIds = entries.map { it.id }
                 val dayGroup =
@@ -169,7 +175,12 @@ class JournalEntryViewModel
                     } else {
                         null
                     }
-                val isLocked = isBrowseMode && dayGroup.tagGroups.any { it.entries.isNotEmpty() }
+                val isLocked =
+                    isBrowseMode &&
+                        dayGroup.tagGroups.any { tagGroup ->
+                            tagGroup.entries.isNotEmpty()
+                        } &&
+                        !isBrowseEditingUnlocked
                 ViewState(
                     dayGroup = dayGroup,
                     isBrowseMode = isBrowseMode,
@@ -188,6 +199,7 @@ class JournalEntryViewModel
                         showFailingChecksDialog && failingReconcileChecks.isNotEmpty(),
                     reconcileDialogState = reconcileDialogState,
                     highlight = highlight,
+                    showUnlockConfirmDialog = showUnlockConfirmDialog,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -201,6 +213,8 @@ class JournalEntryViewModel
             if (selectedDate.value != clampedDate) {
                 reconcileDialogState.value = null
                 showFailingReconcileChecksDialog.value = false
+                isBrowseEditingUnlocked.value = false
+                showUnlockConfirmDialog.value = false
             }
             selectedDate.value = clampedDate
         }
@@ -460,6 +474,21 @@ class JournalEntryViewModel
             showFailingReconcileChecksDialog.value = false
         }
 
+        fun requestUnlock() {
+            if (isBrowseMode && state.value.isLocked) {
+                showUnlockConfirmDialog.value = true
+            }
+        }
+
+        fun confirmUnlock() {
+            isBrowseEditingUnlocked.value = true
+            showUnlockConfirmDialog.value = false
+        }
+
+        fun cancelUnlock() {
+            showUnlockConfirmDialog.value = false
+        }
+
         private fun hardBlockerOrNull(dayGroup: DayGroup): ReconcileDialogState.HardBlocker? {
             val dayGroupEntryIds =
                 dayGroup.tagGroups
@@ -520,6 +549,9 @@ class JournalEntryViewModel
                     .flatten()
                     .map { it.copy(reconciled = true) }
                     .let { repository.update(it) }
+                if (isBrowseMode) {
+                    isBrowseEditingUnlocked.value = false
+                }
             }
         }
 
@@ -586,6 +618,7 @@ data class ViewState(
     val showFailingReconcileChecksDialog: Boolean = false,
     val reconcileDialogState: ReconcileDialogState? = null,
     val highlight: EntryDayHighlight? = null,
+    val showUnlockConfirmDialog: Boolean = false,
 ) {
     val pendingVoiceNotesCount: Int
         get() = voiceNotes.count { it.status == VoiceNoteStatus.PROCESSING }

@@ -42,6 +42,9 @@
     <string name="alert">Alert!</string>
     <string name="delete_warning_message">The entry will be deleted</string>
     <string name="unsaved_warning_message">Discard changes?</string>
+    <string name="unlock_day_title">Unlock day?</string>
+    <string name="unlock_day_message">Editing entries on this day will unreconcile them so changes can be reconciled and exported again.</string>
+    <string name="unlock">Unlock</string>
 
     <string name="yesterday">Yesterday</string>
     <string name="today">Today</string>

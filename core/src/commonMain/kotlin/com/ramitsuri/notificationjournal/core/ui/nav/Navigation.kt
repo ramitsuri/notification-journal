@@ -219,6 +219,18 @@ fun NavGraph(
                             is EntryScreenAction.DismissFailingReconcileChecksDialog -> {
                                 viewModel.dismissFailingReconcileChecksDialog()
                             }
+
+                            is EntryScreenAction.RequestUnlock -> {
+                                viewModel.requestUnlock()
+                            }
+
+                            is EntryScreenAction.ConfirmUnlock -> {
+                                viewModel.confirmUnlock()
+                            }
+
+                            is EntryScreenAction.CancelUnlock -> {
+                                viewModel.cancelUnlock()
+                            }
                         }
                     },
                     onDayGroupAction = { action ->
@@ -632,6 +644,22 @@ fun NavGraph(
                                 viewModel.onContentCopied()
                             }
 
+                            is EntryScreenAction.NavToSearch -> {
+                                navigator.navigate(Route.Search)
+                            }
+
+                            is EntryScreenAction.NavToSettings -> {
+                                navigator.navigate(Route.Settings)
+                            }
+
+                            is EntryScreenAction.ResetReceiveHelper -> {
+                                viewModel.resetReceiveHelper()
+                            }
+
+                            is EntryScreenAction.Sync -> {
+                                viewModel.sync()
+                            }
+
                             is EntryScreenAction.NavToViewJournalEntryDay -> {
                                 navigator.navigate(Route.ViewJournalEntryDay(date = action.date))
                             }
@@ -640,16 +668,138 @@ fun NavGraph(
                                 navigator.goBack()
                             }
 
-                            else -> {}
+                            is EntryScreenAction.ConfirmReconcileAnyway -> {
+                                viewModel.confirmReconcileAnyway()
+                            }
+
+                            is EntryScreenAction.DismissReconcileDialog -> {
+                                viewModel.dismissReconcileDialog()
+                            }
+
+                            is EntryScreenAction.ShowFailingReconcileChecksDialog -> {
+                                viewModel.showFailingReconcileChecksDialog()
+                            }
+
+                            is EntryScreenAction.DismissFailingReconcileChecksDialog -> {
+                                viewModel.dismissFailingReconcileChecksDialog()
+                            }
+
+                            is EntryScreenAction.RequestUnlock -> {
+                                viewModel.requestUnlock()
+                            }
+
+                            is EntryScreenAction.ConfirmUnlock -> {
+                                viewModel.confirmUnlock()
+                            }
+
+                            is EntryScreenAction.CancelUnlock -> {
+                                viewModel.cancelUnlock()
+                            }
                         }
                     },
                     onDayGroupAction = { action ->
                         when (action) {
+                            is DayGroupAction.AddEntry -> {
+                                navigator.navigate(
+                                    Route.AddEntry.fromDateTimeTag(
+                                        date = action.date,
+                                        time = action.time,
+                                        tag = action.tag,
+                                    ),
+                                )
+                            }
+
+                            is DayGroupAction.ReconcileDayGroup -> {
+                                viewModel.onReconcile()
+                            }
+
                             is DayGroupAction.CopyEntry -> {
                                 viewModel.onCopy(action.entry)
                             }
 
-                            else -> {}
+                            is DayGroupAction.CopyTagGroup -> {
+                                viewModel.onCopy(action.tagGroup)
+                            }
+
+                            is DayGroupAction.DeleteEntry -> {
+                                viewModel.delete(action.entry)
+                            }
+
+                            is DayGroupAction.DeleteTagGroup -> {
+                                viewModel.delete(action.tagGroup)
+                            }
+
+                            is DayGroupAction.DuplicateEntry -> {
+                                navigator.navigate(
+                                    Route.AddEntry.fromDuplicateEntryId(
+                                        entryId = action.entry.id,
+                                    ),
+                                )
+                            }
+
+                            is DayGroupAction.EditEntry -> {
+                                navigator.navigate(
+                                    Route.EditEntry(
+                                        entryId = action.entry.id,
+                                    ),
+                                )
+                            }
+
+                            is DayGroupAction.EditTag -> {
+                                viewModel.editTag(action.entry, action.tag)
+                            }
+
+                            is DayGroupAction.UploadEntry -> {
+                                viewModel.upload(action.entry)
+                            }
+
+                            is DayGroupAction.UploadTagGroup -> {
+                                viewModel.upload(action.tagGroup)
+                            }
+
+                            is DayGroupAction.UploadDayGroup -> {
+                                viewModel.upload()
+                            }
+
+                            is DayGroupAction.MoveEntryDown -> {
+                                viewModel.moveDown(action.entry, action.tagGroup)
+                            }
+
+                            is DayGroupAction.MoveEntryToBottom -> {
+                                viewModel.moveToBottom(action.entry, action.tagGroup)
+                            }
+
+                            is DayGroupAction.MoveEntryToNextDay -> {
+                                viewModel.moveToNextDay(action.entry)
+                            }
+
+                            is DayGroupAction.MoveEntryToPreviousDay -> {
+                                viewModel.moveToPreviousDay(action.entry)
+                            }
+
+                            is DayGroupAction.MoveEntryToTop -> {
+                                viewModel.moveToTop(action.entry, action.tagGroup)
+                            }
+
+                            is DayGroupAction.MoveEntryUp -> {
+                                viewModel.moveUp(action.entry, action.tagGroup)
+                            }
+
+                            is DayGroupAction.MoveTagGroupToNextDay -> {
+                                viewModel.moveToNextDay(action.tagGroup)
+                            }
+
+                            is DayGroupAction.MoveTagGroupToPreviousDay -> {
+                                viewModel.moveToPreviousDay(action.tagGroup)
+                            }
+
+                            is DayGroupAction.ResolveConflict -> {
+                                viewModel.resolveConflict(action.entry, action.conflict)
+                            }
+
+                            is DayGroupAction.Notify -> {
+                                viewModel.notify(action.entry, action.inTime)
+                            }
                         }
                     },
                 )
