@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -44,11 +47,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -109,6 +115,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.ramitsuri.notificationjournal.core.model.NotifyTime
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
 import com.ramitsuri.notificationjournal.core.spellcheck.MisspelledWordMatch
@@ -133,13 +140,17 @@ import notificationjournal.core.generated.resources.add_to_dictionary
 import notificationjournal.core.generated.resources.alert
 import notificationjournal.core.generated.resources.am
 import notificationjournal.core.generated.resources.cancel
+import notificationjournal.core.generated.resources.delete
+import notificationjournal.core.generated.resources.delete_warning_message
 import notificationjournal.core.generated.resources.entry_text_placeholder
+import notificationjournal.core.generated.resources.notify
 import notificationjournal.core.generated.resources.now
 import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.pm
 import notificationjournal.core.generated.resources.reset
 import notificationjournal.core.generated.resources.unsaved_warning_message
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -173,10 +184,13 @@ fun AddEditEntryDialog(
     onResetTimeToNow: (() -> Unit)?,
     onCorrectionAccepted: (String, String) -> Unit,
     onAddDictionaryWord: (String) -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onNotifyTimePicked: ((Duration) -> Unit)? = null,
 ) {
     var showTemplatesKeyboardShortcutHints by remember { mutableStateOf(false) }
     var showTagsKeyboardShortcutHints by remember { mutableStateOf(false) }
     var showCancelWarningDialog by remember { mutableStateOf(false) }
+    var showDeleteWarningDialog by remember { mutableStateOf(false) }
     var templateClickedForWarning: JournalEntryTemplate? by remember { mutableStateOf(null) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
@@ -613,6 +627,11 @@ fun AddEditEntryDialog(
                 onAccentColor = editorOnAccent,
                 onSave = onSave,
                 onAddAnother = onAddAnother,
+                onDelete =
+                    onDelete?.let {
+                        { showDeleteWarningDialog = true }
+                    },
+                onNotifyTimePicked = onNotifyTimePicked,
             )
         }
 
@@ -649,6 +668,17 @@ fun AddEditEntryDialog(
                 onConfirm = {
                     showCancelWarningDialog = false
                     onCancel()
+                },
+            )
+        }
+
+        if (showDeleteWarningDialog && onDelete != null) {
+            DeleteEntryWarningDialog(
+                onDismiss = { showDeleteWarningDialog = false },
+                onCancel = { showDeleteWarningDialog = false },
+                onConfirm = {
+                    showDeleteWarningDialog = false
+                    onDelete()
                 },
             )
         }
@@ -770,6 +800,37 @@ private fun DiscardTextWarningDialog(
         },
         text = {
             Text(stringResource(Res.string.unsaved_warning_message))
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+            ) {
+                Text(stringResource(Res.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+            ) {
+                Text(stringResource(Res.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DeleteEntryWarningDialog(
+    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = stringResource(Res.string.alert))
+        },
+        text = {
+            Text(stringResource(Res.string.delete_warning_message))
         },
         confirmButton = {
             TextButton(
@@ -945,17 +1006,21 @@ private fun BottomActionButtons(
     onAccentColor: Color,
     onSave: () -> Unit,
     onAddAnother: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onNotifyTimePicked: ((Duration) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val addAnotherShape =
+    val hasSecondaryActions = showAddAnother || onDelete != null || onNotifyTimePicked != null
+    val leadingShape =
         RoundedCornerShape(
             topStart = 50.dp,
             bottomStart = 50.dp,
             topEnd = 8.dp,
             bottomEnd = 8.dp,
         )
+    val middleShape = RoundedCornerShape(8.dp)
     val saveShape =
-        if (showAddAnother) {
+        if (hasSecondaryActions) {
             RoundedCornerShape(
                 topStart = 8.dp,
                 bottomStart = 8.dp,
@@ -970,6 +1035,7 @@ private fun BottomActionButtons(
         modifier =
             modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .background(editorBg)
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -979,7 +1045,8 @@ private fun BottomActionButtons(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .clip(addAnotherShape)
+                        .fillMaxHeight()
+                        .clip(leadingShape)
                         .background(containerNested)
                         .clickable(role = Role.Button, onClick = onAddAnother)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1001,11 +1068,86 @@ private fun BottomActionButtons(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        } else if (onNotifyTimePicked != null || onDelete != null) {
+            Row(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (onNotifyTimePicked != null) {
+                    var showNotifyTimes by remember { mutableStateOf(false) }
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight()
+                                    .clip(leadingShape)
+                                    .background(containerNested)
+                                    .clickable(role = Role.Button, onClick = { showNotifyTimes = true })
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = stringResource(Res.string.notify),
+                                tint = fgColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showNotifyTimes,
+                            onDismissRequest = { showNotifyTimes = false },
+                        ) {
+                            NotifyTime.entries.forEach { notifyTime ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(notifyTime.res)) },
+                                    onClick = {
+                                        showNotifyTimes = false
+                                        onNotifyTimePicked(notifyTime.duration)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onDelete != null) {
+                    val deleteShape = if (onNotifyTimePicked != null) middleShape else leadingShape
+                    Row(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(deleteShape)
+                                .background(containerNested)
+                                .clickable(role = Role.Button, onClick = onDelete)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = stringResource(Res.string.delete),
+                            tint = fgColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
         Row(
             modifier =
                 Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .clip(saveShape)
                     .background(accentColor)
                     .clickable(role = Role.Button, onClick = onSave)

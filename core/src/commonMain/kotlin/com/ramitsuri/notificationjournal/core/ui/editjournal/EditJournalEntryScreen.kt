@@ -5,6 +5,7 @@ import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplat
 import com.ramitsuri.notificationjournal.core.ui.components.AddEditEntryDialog
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlin.time.Duration
 
 @Composable
 fun EditJournalEntryScreen(
@@ -22,6 +23,8 @@ fun EditJournalEntryScreen(
     onCorrectionAccepted: (String, String) -> Unit,
     onAddDictionaryWord: (String) -> Unit,
     onSuggestionClicked: (String?) -> Unit,
+    onDelete: () -> Unit,
+    onNotifyTimePicked: (Duration) -> Unit,
 ) {
     AddEditEntryDialog(
         textState = state.textFieldState,
@@ -39,6 +42,8 @@ fun EditJournalEntryScreen(
         showAddAnother = false,
         onAddAnother = { },
         onCancel = onCancel,
+        onDelete = onDelete,
+        onNotifyTimePicked = if (state.allowNotify) onNotifyTimePicked else null,
         onDateSelected = onDateSelected,
         onTimeSelected = onTimeSelected,
         onPreviousDateRequested = onPreviousDateRequested,

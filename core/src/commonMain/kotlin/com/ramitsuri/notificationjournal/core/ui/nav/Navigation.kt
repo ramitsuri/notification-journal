@@ -252,6 +252,8 @@ fun NavGraph(
                     onCorrectionAccepted = viewModel::correctionAccepted,
                     onAddDictionaryWord = viewModel::addDictionaryWord,
                     onSuggestionClicked = viewModel::onSuggestionClicked,
+                    onDelete = viewModel::delete,
+                    onNotifyTimePicked = viewModel::notify,
                 )
             }
 

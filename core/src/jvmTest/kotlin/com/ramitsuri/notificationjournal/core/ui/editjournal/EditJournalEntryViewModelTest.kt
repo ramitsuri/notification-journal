@@ -1,14 +1,18 @@
 package com.ramitsuri.notificationjournal.core.ui.editjournal
 
+import androidx.lifecycle.ViewModelStore
 import com.ramitsuri.notificationjournal.core.data.dictionary.DictionaryDao
 import com.ramitsuri.notificationjournal.core.data.dictionary.DictionaryItem
+import com.ramitsuri.notificationjournal.core.di.PlatformConfig
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.spellcheck.SpellChecker
 import com.ramitsuri.notificationjournal.core.ui.nav.Route
 import com.ramitsuri.notificationjournal.core.utils.BaseTest
+import com.ramitsuri.notificationjournal.core.utils.JournalEntryNotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -21,22 +25,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditJournalEntryViewModelTest : BaseTest() {
-    private lateinit var spellChecker: SpellChecker
+    private val viewModelStore = ViewModelStore()
     private val testDate = LocalDate(2025, 1, 7)
-
-    @Before
-    fun setUp() {
-        val dispatcher = UnconfinedTestDispatcher()
-        Dispatchers.setMain(dispatcher)
-    }
 
     @After
     fun tearDown() {
+        viewModelStore.clear()
         Dispatchers.resetMain()
         db.close()
     }
@@ -44,6 +44,7 @@ class EditJournalEntryViewModelTest : BaseTest() {
     @Test
     fun `save on reconciled entry sets reconciled false`() =
         runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val entry =
                 JournalEntry(
                     id = "entry-1",
@@ -73,6 +74,7 @@ class EditJournalEntryViewModelTest : BaseTest() {
     @Test
     fun `save moving reconciled entry to different date unreconciles source and destination dates`() =
         runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val entry1 =
                 JournalEntry(
                     id = "entry-1",
@@ -116,6 +118,7 @@ class EditJournalEntryViewModelTest : BaseTest() {
     @Test
     fun `clicking already selected tag deselects it`() =
         runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             val entry =
                 JournalEntry(
                     id = "entry-1",
@@ -133,12 +136,82 @@ class EditJournalEntryViewModelTest : BaseTest() {
             assertNull(viewModel.state.value.selectedTag)
         }
 
-    private fun TestScope.createViewModel(entryId: String): EditJournalEntryViewModel {
+    @Test
+    fun `delete removes entry and signals completion`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val entry =
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "To delete",
+                    tag = "Personal",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel("entry-1")
+            viewModel.state.first { it.textFieldState.text.toString() == "To delete" }
+
+            viewModel.delete()
+            viewModel.saved.first { it }
+
+            assertTrue(db.journalEntryDao().get("entry-1")!!.deleted)
+        }
+
+    @Test
+    fun `notify delegates to notification helper and exposes allowNotify`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val entry =
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "Remind me",
+                    tag = "Personal",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            var notifiedEntry: JournalEntry? = null
+            var notifiedIn: Duration? = null
+            val helper =
+                object : JournalEntryNotificationHelper {
+                    override fun show(
+                        journalEntry: JournalEntry,
+                        showIn: Duration,
+                    ) {
+                        notifiedEntry = journalEntry
+                        notifiedIn = showIn
+                    }
+                }
+            val viewModel =
+                createViewModel(
+                    entryId = "entry-1",
+                    allowJournalEntryNotify = true,
+                    notificationHelper = helper,
+                )
+            val loadedState =
+                viewModel.state.first { it.textFieldState.text.toString() == "Remind me" }
+            assertTrue(loadedState.allowNotify)
+
+            viewModel.notify(15.minutes)
+
+            assertEquals("entry-1", notifiedEntry?.id)
+            assertEquals(15.minutes, notifiedIn)
+        }
+
+    private fun TestScope.createViewModel(
+        entryId: String,
+        allowJournalEntryNotify: Boolean = false,
+        notificationHelper: JournalEntryNotificationHelper? = null,
+    ): EditJournalEntryViewModel {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        spellChecker =
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val spellChecker =
             SpellChecker(
                 backgroundScope,
-                dispatcher,
+                ioDispatcher,
                 dispatcher,
                 object : DictionaryDao() {
                     override suspend fun getItems(): List<DictionaryItem> = listOf()
@@ -153,7 +226,14 @@ class EditJournalEntryViewModelTest : BaseTest() {
             templatesDao = db.templateDao(),
             spellChecker = spellChecker,
             prefManager = prefManager,
+            platformConfig =
+                PlatformConfig(
+                    isDesktop = !allowJournalEntryNotify,
+                    allowJournalImport = false,
+                    allowJournalEntryNotify = allowJournalEntryNotify,
+                ),
+            notificationHelper = notificationHelper,
             clock = clock,
-        )
+        ).also { viewModelStore.put("edit", it) }
     }
 }

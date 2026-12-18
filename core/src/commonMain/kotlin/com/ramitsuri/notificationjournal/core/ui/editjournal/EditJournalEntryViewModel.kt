@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ramitsuri.notificationjournal.core.data.JournalEntryTemplateDao
 import com.ramitsuri.notificationjournal.core.data.TagsDao
+import com.ramitsuri.notificationjournal.core.di.PlatformConfig
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
@@ -18,6 +19,7 @@ import com.ramitsuri.notificationjournal.core.spellcheck.SpellChecker
 import com.ramitsuri.notificationjournal.core.spellcheck.replaceMisspelledWord
 import com.ramitsuri.notificationjournal.core.ui.nav.Route
 import com.ramitsuri.notificationjournal.core.utils.Constants
+import com.ramitsuri.notificationjournal.core.utils.JournalEntryNotificationHelper
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import com.ramitsuri.notificationjournal.core.utils.minus
 import com.ramitsuri.notificationjournal.core.utils.nowLocal
@@ -39,6 +41,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 
 class EditJournalEntryViewModel
@@ -50,6 +53,8 @@ class EditJournalEntryViewModel
         private val templatesDao: JournalEntryTemplateDao,
         private val spellChecker: SpellChecker,
         private val prefManager: PrefManager,
+        platformConfig: PlatformConfig,
+        private val notificationHelper: JournalEntryNotificationHelper?,
         private val clock: Clock = Clock.System,
     ) : ViewModel() {
         @AssistedFactory
@@ -61,7 +66,11 @@ class EditJournalEntryViewModel
         val saved: StateFlow<Boolean> = _saved
 
         private val _state: MutableStateFlow<EditJournalEntryViewState> =
-            MutableStateFlow(EditJournalEntryViewState())
+            MutableStateFlow(
+                EditJournalEntryViewState(
+                    allowNotify = platformConfig.allowJournalEntryNotify,
+                ),
+            )
         val state: StateFlow<EditJournalEntryViewState> = _state
 
         private lateinit var entry: JournalEntry
@@ -151,6 +160,25 @@ class EditJournalEntryViewModel
                     true
                 }
             }
+        }
+
+        fun delete() {
+            if (!::entry.isInitialized) {
+                return
+            }
+            viewModelScope.launch {
+                repository.delete(entry)
+                _saved.update {
+                    true
+                }
+            }
+        }
+
+        fun notify(inTime: Duration) {
+            if (!::entry.isInitialized) {
+                return
+            }
+            notificationHelper?.show(entry, inTime)
         }
 
         fun nextDay() {
@@ -338,4 +366,5 @@ data class EditJournalEntryViewState(
     val textChangeNeedsWarning: Boolean = false,
     val suggestions: List<String> = listOf(),
     val addEditFontSize: Int = Constants.DEFAULT_ADD_EDIT_FONT_SIZE,
+    val allowNotify: Boolean = false,
 )

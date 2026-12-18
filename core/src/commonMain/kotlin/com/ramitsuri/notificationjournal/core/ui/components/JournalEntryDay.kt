@@ -758,7 +758,11 @@ private fun ListItem(
                     indication = null,
                     onClick = {
                         isPressed = true
-                        if (allowEdits) showDetails = true else onCopyRequested()
+                        when {
+                            !allowEdits -> onCopyRequested()
+                            Tag.isNoTag(item.tag) -> onEditRequested()
+                            else -> showDetails = true
+                        }
                     },
                 ),
     ) {
