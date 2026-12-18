@@ -108,7 +108,7 @@ fun dayMonthDate(
     toFormat: LocalDate,
     now: Instant = Clock.System.now(),
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names_short),
     dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
 ): String {
     val nowLocalDate = now.toLocalDateTime(timeZone).date
@@ -213,7 +213,7 @@ fun daySubheader(
     toFormat: LocalDate,
     now: Instant = Clock.System.now(),
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names_short),
     dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
     todayString: String = stringResource(Res.string.today),
     yesterdayString: String = stringResource(Res.string.yesterday),
@@ -236,7 +236,7 @@ fun monthDateYear(
     toFormat: LocalDate,
     now: Instant = Clock.System.now(),
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
-    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names_short),
 ): String {
     val nowLocalDate = now.toLocalDateTime(timeZone).date
     return monthDateYearInternal(
@@ -288,7 +288,7 @@ suspend fun dayMonthDateWithYearSuspend(toFormat: LocalDate): String {
 @Composable
 fun dayMonthDateWithYear(
     toFormat: LocalDate,
-    monthNames: List<String> = stringArrayResource(Res.array.month_names),
+    monthNames: List<String> = stringArrayResource(Res.array.month_names_short),
     dayOfWeekNames: List<String> = stringArrayResource(Res.array.day_of_week_names),
 ): String =
     dayMonthDateWithYearInternal(

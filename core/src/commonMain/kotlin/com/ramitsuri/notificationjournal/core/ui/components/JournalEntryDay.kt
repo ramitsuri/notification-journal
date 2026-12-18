@@ -3,6 +3,9 @@ package com.ramitsuri.notificationjournal.core.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +77,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -145,17 +151,19 @@ fun JournalEntryDay(
         }
     }
     Column(modifier = modifier.fillMaxSize()) {
-        HeaderItem(
-            date = dayGroup.date,
-            untaggedCount = dayGroup.untaggedCount,
-            conflictCount = conflictCount,
-            failingReconcileCheckCount = failingReconcileCheckCount,
-            onFailingReconcileChecksClick = onFailingReconcileChecksClick,
-            allowReconcile = config.allowReconcile,
-            allowUpload = config.allowUpload,
-            onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
-            onUploadRequested = { onAction(DayGroupAction.UploadDayGroup) },
-        )
+        if (config.showHeader) {
+            HeaderItem(
+                date = dayGroup.date,
+                untaggedCount = dayGroup.untaggedCount,
+                conflictCount = conflictCount,
+                failingReconcileCheckCount = failingReconcileCheckCount,
+                onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+                allowReconcile = config.allowReconcile,
+                allowUpload = config.allowUpload,
+                onReconcileRequested = { onAction(DayGroupAction.ReconcileDayGroup) },
+                onUploadRequested = { onAction(DayGroupAction.UploadDayGroup) },
+            )
+        }
         val visibleTagGroups =
             remember(dayGroup.tagGroups, showEmptyTags) {
                 if (showEmptyTags) {
@@ -164,39 +172,73 @@ fun JournalEntryDay(
                     dayGroup.tagGroups.filter { it.entries.isNotEmpty() }
                 }
             }
-        LazyColumn(
-            state = lazyColumnState,
-            contentPadding = PaddingValues(bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+        val canScroll by remember {
+            derivedStateOf {
+                lazyColumnState.canScrollBackward || lazyColumnState.canScrollForward
+            }
+        }
+        val expandScrollState =
+            rememberScrollableState { delta ->
+                // When content fits after the top bar collapses, LazyColumn disables its own
+                // scrollable node; forward upward scroll deltas so the top bar can still expand.
+                if (delta > 0f) {
+                    scrollConnection
+                        .onPreScroll(
+                            available = Offset(0f, delta),
+                            source = NestedScrollSource.UserInput,
+                        ).y
+                } else {
+                    0f
+                }
+            }
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                        enabled = !showContent,
-                    ).alpha(if (showContent) 1f else 0f)
-                    .nestedScroll(scrollConnection)
-                    .padding(horizontal = 16.dp),
+                    .scrollable(
+                        state = expandScrollState,
+                        orientation = Orientation.Vertical,
+                        enabled = !canScroll,
+                    ),
         ) {
-            items(
-                count = visibleTagGroups.size,
-                key = { index -> visibleTagGroups[index].tag },
-            ) { index ->
-                val tagGroup = visibleTagGroups[index]
-                TagGroupCard(
-                    tagGroup = tagGroup,
-                    tags = tags,
-                    date = dayGroup.date,
-                    config = config,
-                    showEmptyTags = showEmptyTags,
-                    showConflictDiffInline = showConflictDiffInline,
-                    allowNotify = allowNotify,
-                    conflicts = conflicts,
-                    highlightEntryId = highlightEntryId,
-                    onAction = onAction,
-                )
+            LazyColumn(
+                state = lazyColumnState,
+                contentPadding =
+                    PaddingValues(
+                        top = if (config.showHeader) 0.dp else 8.dp,
+                        bottom = 112.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                            enabled = !showContent,
+                        ).alpha(if (showContent) 1f else 0f)
+                        .nestedScroll(scrollConnection)
+                        .padding(horizontal = 16.dp),
+            ) {
+                items(
+                    count = visibleTagGroups.size,
+                    key = { index -> visibleTagGroups[index].tag },
+                ) { index ->
+                    val tagGroup = visibleTagGroups[index]
+                    TagGroupCard(
+                        tagGroup = tagGroup,
+                        tags = tags,
+                        date = dayGroup.date,
+                        config = config,
+                        showEmptyTags = showEmptyTags,
+                        showConflictDiffInline = showConflictDiffInline,
+                        allowNotify = allowNotify,
+                        conflicts = conflicts,
+                        highlightEntryId = highlightEntryId,
+                        onAction = onAction,
+                    )
+                }
             }
         }
     }
@@ -438,93 +480,12 @@ private fun HeaderItem(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (untaggedCount > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = CircleShape,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Default.LabelOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = untaggedCount.toString(),
-                                style = MaterialTheme.typography.monoMd,
-                            )
-                        }
-                    }
-                }
-                if (conflictCount > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = CircleShape,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Error,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = conflictCount.toString(),
-                                style = MaterialTheme.typography.monoMd,
-                            )
-                        }
-                    }
-                }
-                if (failingReconcileCheckCount > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = CircleShape,
-                        modifier =
-                            Modifier.then(
-                                if (onFailingReconcileChecksClick != null) {
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            role = Role.Button,
-                                            onClick = onFailingReconcileChecksClick,
-                                        )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WarningAmber,
-                                contentDescription =
-                                    pluralStringResource(
-                                        Res.plurals.reconcile_checks_unmet_count,
-                                        failingReconcileCheckCount,
-                                        failingReconcileCheckCount,
-                                    ),
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = failingReconcileCheckCount.toString(),
-                                style = MaterialTheme.typography.monoMd,
-                            )
-                        }
-                    }
-                }
+                DayStatusBadges(
+                    untaggedCount = untaggedCount,
+                    conflictCount = conflictCount,
+                    failingReconcileCheckCount = failingReconcileCheckCount,
+                    onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+                )
             }
         }
         Row(
@@ -555,6 +516,106 @@ private fun HeaderItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Renders status badges for untagged entries, conflicts, and failing reconcile checks for a day.
+ */
+@Composable
+fun DayStatusBadges(
+    untaggedCount: Int,
+    conflictCount: Int,
+    failingReconcileCheckCount: Int,
+    onFailingReconcileChecksClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    if (untaggedCount <= 0 && conflictCount <= 0 && failingReconcileCheckCount <= 0) {
+        return
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (untaggedCount > 0) {
+            StatusBadge(
+                count = untaggedCount,
+                icon = Icons.AutoMirrored.Default.LabelOff,
+                contentDescription = null,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        if (conflictCount > 0) {
+            StatusBadge(
+                count = conflictCount,
+                icon = Icons.Default.Error,
+                contentDescription = null,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+        if (failingReconcileCheckCount > 0) {
+            StatusBadge(
+                count = failingReconcileCheckCount,
+                icon = Icons.Default.WarningAmber,
+                contentDescription =
+                    pluralStringResource(
+                        Res.plurals.reconcile_checks_unmet_count,
+                        failingReconcileCheckCount,
+                        failingReconcileCheckCount,
+                    ),
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                onClick = onFailingReconcileChecksClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(
+    count: Int,
+    icon: ImageVector,
+    contentDescription: String?,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = CircleShape,
+        modifier =
+            Modifier.then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.monoMd,
+            )
         }
     }
 }

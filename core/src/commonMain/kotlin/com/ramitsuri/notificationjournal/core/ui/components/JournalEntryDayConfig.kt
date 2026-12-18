@@ -6,6 +6,7 @@ data class JournalEntryDayConfig(
     val allowTagMenu: Boolean,
     val allowEdits: Boolean,
     val allowUpload: Boolean,
+    val showHeader: Boolean = true,
 ) {
     companion object {
         val allEnabled =
@@ -15,6 +16,7 @@ data class JournalEntryDayConfig(
                 allowTagMenu = true,
                 allowEdits = true,
                 allowUpload = true,
+                showHeader = true,
             )
         val allDisabled =
             JournalEntryDayConfig(
@@ -23,6 +25,7 @@ data class JournalEntryDayConfig(
                 allowTagMenu = false,
                 allowEdits = false,
                 allowUpload = false,
+                showHeader = true,
             )
     }
 }

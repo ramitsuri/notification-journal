@@ -2,6 +2,7 @@ package com.ramitsuri.notificationjournal.core.ui.journalentry
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTopAppBarState
@@ -59,37 +60,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
+import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
 import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
+import com.ramitsuri.notificationjournal.core.ui.components.DayStatusBadges
 import com.ramitsuri.notificationjournal.core.ui.components.FailingReconcileChecksDialog
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
+import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryToolbarActions
 import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
+import com.ramitsuri.notificationjournal.core.utils.daySubheader
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -104,6 +114,7 @@ import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.reconcile_anyway
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 
 @Composable
 fun JournalEntryScreen(
@@ -245,6 +256,16 @@ fun JournalEntryScreen(
                     ) {
                         onEntryScreenAction(EntryScreenAction.Sync)
                         true
+                    } else if (
+                        it.isMetaPressed &&
+                        it.isShiftPressed &&
+                        !it.isCtrlPressed &&
+                        !it.isAltPressed &&
+                        it.key == Key.R &&
+                        it.type == KeyEventType.KeyUp
+                    ) {
+                        onDayGroupAction(DayGroupAction.ReconcileDayGroup)
+                        true
                     } else {
                         false
                     }
@@ -274,12 +295,39 @@ fun JournalEntryScreen(
                 TopAppBarDefaults.enterAlwaysScrollBehavior(
                     rememberTopAppBarState(),
                 )
+            val displayDate =
+                if (dates.isNotEmpty()) {
+                    dayPages.getOrNull(pagerState.currentPage)?.date ?: selectedDate
+                } else {
+                    null
+                }
+            val activeDayGroup = displayDate?.let { date -> state.dayGroup?.takeIf { it.date == date } }
+            val showDayActions = activeDayGroup != null && activeDayGroup.tagGroups.any { it.entries.isNotEmpty() }
+
+            LaunchedEffect(displayDate, showDayActions) {
+                val start = scrollBehavior.state.heightOffset
+                if (start != 0f) {
+                    animate(initialValue = start, targetValue = 0f) { value, _ ->
+                        scrollBehavior.state.heightOffset = value
+                    }
+                }
+            }
 
             Toolbar(
                 scrollBehavior = scrollBehavior,
                 showBackButton = showBackButton,
+                displayDate = displayDate,
+                untaggedCount = activeDayGroup?.untaggedCount ?: 0,
+                conflictCount = if (activeDayGroup != null) state.dayGroupConflictCount else 0,
+                failingReconcileCheckCount = if (activeDayGroup != null) state.failingReconcileChecks.size else 0,
                 isConnected = state.isConnected,
                 notUploadedCount = state.notUploadedCount,
+                showDayActions = showDayActions,
+                onFailingReconcileChecksClick = {
+                    onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
+                },
+                onReconcileClicked = { onDayGroupAction(DayGroupAction.ReconcileDayGroup) },
+                onSyncDayClicked = { onDayGroupAction(DayGroupAction.UploadDayGroup) },
                 onViewByDate = { onEntryScreenAction(EntryScreenAction.NavToViewJournalEntryDay) },
                 onBackClick = { onEntryScreenAction(EntryScreenAction.NavBack) },
                 onSyncClicked = { onEntryScreenAction(EntryScreenAction.Sync) },
@@ -557,8 +605,16 @@ private fun DeleteDialog(
 private fun Toolbar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     showBackButton: Boolean,
+    displayDate: LocalDate?,
+    untaggedCount: Int,
+    conflictCount: Int,
+    failingReconcileCheckCount: Int,
     isConnected: Boolean,
     notUploadedCount: Int,
+    showDayActions: Boolean,
+    onFailingReconcileChecksClick: () -> Unit,
+    onReconcileClicked: () -> Unit,
+    onSyncDayClicked: () -> Unit,
     onViewByDate: () -> Unit,
     onBackClick: () -> Unit,
     onSyncClicked: () -> Unit,
@@ -567,43 +623,97 @@ private fun Toolbar(
     onResetReceiveHelper: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CenterAlignedTopAppBar(
-        scrollBehavior = scrollBehavior,
-        colors =
-            TopAppBarDefaults
-                .topAppBarColors()
-                .copy(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                ),
-        title = { },
-        navigationIcon = {
-            if (showBackButton) {
-                com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.padding(start = 8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(Res.string.back),
-                        modifier = Modifier.size(20.dp),
-                    )
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background),
+    ) {
+        TopAppBar(
+            scrollBehavior = scrollBehavior,
+            colors =
+                TopAppBarDefaults
+                    .topAppBarColors()
+                    .copy(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        scrolledContainerColor = MaterialTheme.colorScheme.background,
+                    ),
+            title = {
+                if (displayDate != null) {
+                    val dateSubheader = daySubheader(toFormat = displayDate)
+                    Column {
+                        Text(
+                            text = dateSubheader.primary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = dateSubheader.secondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            },
+            navigationIcon = {
+                if (showBackButton) {
+                    CircleIconButton(
+                        onClick = onBackClick,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(Res.string.back),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            },
+            actions = {
+                JournalEntryToolbarActions(
+                    isConnected = isConnected,
+                    notUploadedCount = notUploadedCount,
+                    showDayActions = showDayActions,
+                    onReconcileClicked = onReconcileClicked,
+                    onSyncClicked = onSyncClicked,
+                    onResetReceiveHelper = onResetReceiveHelper,
+                    onViewByDate = onViewByDate,
+                    onSearchClicked = onSearchClicked,
+                    onSyncDayClicked = onSyncDayClicked,
+                    onSettingsClicked = onSettingsClicked,
+                )
+            },
+        )
+        if (untaggedCount > 0 || conflictCount > 0 || failingReconcileCheckCount > 0) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val fraction = 1f - (scrollBehavior?.state?.collapsedFraction ?: 0f)
+                            val height = (placeable.height * fraction).roundToInt()
+                            layout(placeable.width, height) {
+                                placeable.placeRelative(0, height - placeable.height)
+                            }
+                        },
+            ) {
+                DayStatusBadges(
+                    untaggedCount = untaggedCount,
+                    conflictCount = conflictCount,
+                    failingReconcileCheckCount = failingReconcileCheckCount,
+                    onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
             }
-        },
-        actions = {
-            com.ramitsuri.notificationjournal.core.ui.components.JournalToolbarActions(
-                isConnected = isConnected,
-                notUploadedCount = notUploadedCount,
-                onViewByDate = onViewByDate,
-                onSyncClicked = onSyncClicked,
-                onResetReceiveHelper = onResetReceiveHelper,
-                onSearchClicked = onSearchClicked,
-                onSettingsClicked = onSettingsClicked,
-            )
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 @Composable
@@ -631,7 +741,12 @@ private fun List(
         showEmptyTags = showEmptyTags,
         showConflictDiffInline = showConflictDiffInline,
         onAction = onAction,
-        config = JournalEntryDayConfig.allEnabled,
+        config =
+            JournalEntryDayConfig.allEnabled.copy(
+                allowReconcile = false,
+                allowUpload = false,
+                showHeader = false,
+            ),
         allowNotify = allowNotify,
         showContent = showContent,
         failingReconcileCheckCount = failingReconcileCheckCount,
