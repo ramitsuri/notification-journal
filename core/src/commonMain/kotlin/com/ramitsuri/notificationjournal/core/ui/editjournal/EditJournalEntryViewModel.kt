@@ -131,7 +131,17 @@ class EditJournalEntryViewModel
             val dateTime = currentState.dateTime
             val tag = currentState.selectedTag ?: Tag.NO_TAG.value
             viewModelScope.launch {
-                repository.updateText(entry.copy(text = text, tag = tag, entryTime = dateTime))
+                val updatedEntry =
+                    entry.copy(
+                        text = text,
+                        tag = tag,
+                        entryTime = dateTime,
+                        reconciled = false,
+                    )
+                repository.updateText(updatedEntry)
+                if (entry.reconciled && entry.entryTime.date != dateTime.date) {
+                    repository.markUnreconciled(entry.entryTime.date)
+                }
                 _saved.update {
                     true
                 }
@@ -242,7 +252,7 @@ class EditJournalEntryViewModel
                     .collect { text ->
                         spellChecker.onTextUpdated(text)
                         _state.update { existingState ->
-                            existingState.copy(textChangeNeedsWarning = text != entry.text)
+                            existingState.copy(textChangeNeedsWarning = ::entry.isInitialized && text != entry.text)
                         }
                     }
             }

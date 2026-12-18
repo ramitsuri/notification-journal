@@ -158,7 +158,15 @@ class JournalRepository(
     }
 
     suspend fun delete(entries: List<JournalEntry>) {
+        val datesToUnreconcile =
+            entries
+                .filter { it.reconciled }
+                .map { it.entryTime.date }
+                .distinct()
         update(entries.map { it.copy(deleted = true) })
+        datesToUnreconcile.forEach { date ->
+            markUnreconciled(date)
+        }
     }
 
     suspend fun uploadAll() {
@@ -283,11 +291,15 @@ class JournalRepository(
                     text = selectedConflict.text,
                     entryTime = selectedConflict.entryTime,
                     tag = selectedConflict.tag,
+                    reconciled = false,
                 )
             }
 
         if (selectedConflict != null) {
             update(newEntry)
+            if (entry.reconciled && entry.entryTime.date != newEntry.entryTime.date) {
+                markUnreconciled(entry.entryTime.date)
+            }
         }
 
         Logger.withTag(TAG).i { "Resolved conflict for entry ${newEntry.id}" }
@@ -357,6 +369,10 @@ class JournalRepository(
 
     suspend fun markAllReconciled() {
         dao.markAllReconciled()
+    }
+
+    suspend fun markUnreconciled(date: LocalDate) {
+        dao.markUnreconciledForDate(date.toString())
     }
 
     suspend fun getStats(): EntryStats =

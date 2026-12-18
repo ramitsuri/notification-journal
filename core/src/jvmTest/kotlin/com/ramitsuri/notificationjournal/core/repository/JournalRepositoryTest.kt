@@ -403,6 +403,44 @@ class JournalRepositoryTest : BaseTest() {
             }
         }
 
+    @Test
+    fun markUnreconciledMarksNonDeletedEntriesForDateAsUnreconciled() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true)
+            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true)
+            db.journalEntryDao().insert(listOf(entry1, entry2))
+
+            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
+
+            repository.markUnreconciled(date.date)
+
+            val notReconciledDates = repository.getNotReconciledDatesFlow().first()
+            assertEquals(listOf(date.date), notReconciledDates)
+            val entriesFromDb = db.journalEntryDao().getAll()
+            assertEquals(2, entriesFromDb.size)
+            assertFalse(entriesFromDb[0].reconciled)
+            assertFalse(entriesFromDb[1].reconciled)
+        }
+
+    @Test
+    fun deleteReconciledEntryMarksRemainingEntriesOnDateUnreconciled() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true)
+            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true)
+            db.journalEntryDao().insert(listOf(entry1, entry2))
+
+            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
+
+            repository.delete(entry1)
+
+            val notReconciledDates = repository.getNotReconciledDatesFlow().first()
+            assertEquals(listOf(date.date), notReconciledDates)
+            val remainingEntry = db.journalEntryDao().get("2")!!
+            assertFalse(remainingEntry.reconciled)
+        }
+
     private fun workPayload(vararg entries: JournalEntry) =
         Entity.Entries(
             sender = Sender(name = "Work Mac", id = "work-mac"),

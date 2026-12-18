@@ -179,7 +179,7 @@ class JournalEntryViewModel
                 return
             }
             viewModelScope.launch {
-                repository.update(journalEntry.copy(tag = tag))
+                repository.update(journalEntry.copy(tag = tag, reconciled = false))
             }
         }
 
@@ -253,20 +253,36 @@ class JournalEntryViewModel
 
         fun moveToPreviousDay(tagGroup: TagGroup) {
             viewModelScope.launch {
+                val datesToUnreconcile =
+                    tagGroup.entries
+                        .filter { it.reconciled }
+                        .map { it.entryTime.date }
+                        .distinct()
                 tagGroup.entries.forEach { journalEntry ->
                     val currentEntryTime = journalEntry.entryTime
                     val previousDayTime = currentEntryTime.minus(1.days)
-                    repository.update(journalEntry.copy(entryTime = previousDayTime))
+                    repository.update(journalEntry.copy(entryTime = previousDayTime, reconciled = false))
+                }
+                datesToUnreconcile.forEach { date ->
+                    repository.markUnreconciled(date)
                 }
             }
         }
 
         fun moveToNextDay(tagGroup: TagGroup) {
             viewModelScope.launch {
+                val datesToUnreconcile =
+                    tagGroup.entries
+                        .filter { it.reconciled }
+                        .map { it.entryTime.date }
+                        .distinct()
                 tagGroup.entries.forEach { journalEntry ->
                     val currentEntryTime = journalEntry.entryTime
                     val nextDayTime = currentEntryTime.plus(1.days)
-                    repository.update(journalEntry.copy(entryTime = nextDayTime))
+                    repository.update(journalEntry.copy(entryTime = nextDayTime, reconciled = false))
+                }
+                datesToUnreconcile.forEach { date ->
+                    repository.markUnreconciled(date)
                 }
             }
         }
@@ -424,8 +440,13 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             entryTime: LocalDateTime,
         ) {
+            val oldDate = journalEntry.entryTime.date
+            val newDate = entryTime.date
             viewModelScope.launch {
-                repository.update(journalEntry.copy(entryTime = entryTime))
+                repository.update(journalEntry.copy(entryTime = entryTime, reconciled = false))
+                if (journalEntry.reconciled && oldDate != newDate) {
+                    repository.markUnreconciled(oldDate)
+                }
             }
         }
 
