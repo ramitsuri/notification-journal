@@ -46,15 +46,14 @@ class DesktopGraphTest {
                 ),
             )
             assertNotNull(graph.editJournalEntryViewModelFactory)
-            assertNotNull(graph.viewJournalEntryDayViewModelFactory)
+            assertNotNull(graph.journalEntryViewModelFactory)
             assertNotNull(
-                graph.viewJournalEntryDayViewModelFactory.create(
-                    com.ramitsuri.notificationjournal.core.ui.nav.Route
-                        .ViewJournalEntryDay(date = kotlinx.datetime.LocalDate(2025, 1, 1)),
+                graph.journalEntryViewModelFactory.create(
+                    com.ramitsuri.notificationjournal.core.ui.journalentry.JournalEntryViewModel.Mode.Queue(
+                        kotlinx.datetime.LocalDate(2025, 1, 1),
+                    ),
                 ),
             )
-            assertNotNull(graph.journalEntryViewModelFactory)
-            assertNotNull(graph.journalEntryViewModelFactory.create(kotlinx.datetime.LocalDate(2025, 1, 1)))
             assertNotNull(graph.journalEntryDaysViewModel)
             assertNotNull(graph.tagsViewModel)
             assertNotNull(graph.templatesViewModel)

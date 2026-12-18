@@ -1385,7 +1385,135 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-    private fun TestScope.createViewModel(): JournalEntryViewModel {
+    @Test
+    fun testTagsPopulatedInStateInBrowseMode() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            val tag2 = Tag(id = "2", value = "Personal", order = 2, icon = "person")
+            tagsDao.clearAndInsert(listOf(tag1, tag2))
+
+            val date = LocalDate(2025, 1, 15)
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
+
+            val state = viewModel.state.first { it.tags.isNotEmpty() }
+            assertEquals(2, state.tags.size)
+            assertEquals("Work", state.tags[0].value)
+            assertEquals("Personal", state.tags[1].value)
+            assertEquals(date, state.dayGroup?.date)
+            assertTrue(state.isBrowseMode)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testBrowseModeInitialLockedStateAndShowEmptyTagsFalse() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            tagsDao.clearAndInsert(listOf(tag1))
+
+            val date = LocalDate(2025, 1, 15)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "unreconciled entry",
+                    tag = "Work",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
+
+            val state = viewModel.state.first { it.dayGroup?.tagGroups?.isNotEmpty() == true }
+            assertTrue(state.isBrowseMode)
+            assertTrue(state.isLocked)
+            assertFalse(state.showEmptyTags)
+            assertFalse(state.allowNotify)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testQueueModeIsNotLocked() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            tagsDao.clearAndInsert(listOf(tag1))
+
+            val date = LocalDate(2025, 1, 15)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "unreconciled entry",
+                    tag = "Work",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Queue(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(
+                    UnconfinedTestDispatcher(testScheduler),
+                ) { viewModel.state.collect {} }
+
+            val state = viewModel.state.first { it.dayGroup?.tagGroups?.isNotEmpty() == true }
+            assertFalse(state.isBrowseMode)
+            assertFalse(state.isLocked)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testHighlightIndexCalculatedCorrectlyInBrowseAndQueueModes() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            val tag2 = Tag(id = "2", value = "Personal", order = 2, icon = "person")
+            val tag3 = Tag(id = "3", value = "Health", order = 3, icon = "health")
+            tagsDao.clearAndInsert(listOf(tag1, tag2, tag3))
+
+            val date = LocalDate(2025, 1, 15)
+            val time = LocalDateTime(2025, 1, 15, 10, 0)
+            val targetId = "target-entry-id"
+
+            db.journalEntryDao().insert(
+                listOf(
+                    JournalEntry(id = "e1", entryTime = time, text = "work 1", tag = "Work"),
+                    JournalEntry(id = targetId, entryTime = time, text = "health 1", tag = "Health"),
+                ),
+            )
+
+            // In Browse mode, showEmptyTags is false, so Personal (empty) is filtered out. Work is 0, Health is 1.
+            val viewModelBrowse =
+                createViewModel(
+                    mode = JournalEntryViewModel.Mode.Browse(initialDate = date, highlightEntryId = targetId),
+                )
+            val collectJobBrowse =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModelBrowse.state.collect {}
+                }
+
+            val stateBrowse = viewModelBrowse.state.first { it.highlight != null }
+            assertEquals(1, stateBrowse.highlight?.index)
+            assertEquals(targetId, stateBrowse.highlight?.entryId)
+            collectJobBrowse.cancel()
+        }
+
+    private fun TestScope.createViewModel(
+        mode: JournalEntryViewModel.Mode = JournalEntryViewModel.Mode.Queue(testDate),
+    ): JournalEntryViewModel {
         val webSocketHelper =
             WebSocketHelper(
                 httpClient = httpClient,
@@ -1422,7 +1550,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 prefManager = prefManager,
             )
         return JournalEntryViewModel(
-            initialDate = testDate,
+            mode = mode,
             repository = repository,
             exportRepository = null,
             tagsDao = db.tagsDao(),

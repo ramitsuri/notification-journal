@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,12 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.ui.theme.Motion
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.add_entry_content_description
+import notificationjournal.core.generated.resources.locked
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun JournalFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isLocked: Boolean = false,
     onAssistantClick: (() -> Unit)? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
@@ -46,7 +49,35 @@ fun JournalFab(
     val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     val shape = MaterialTheme.shapes.large
 
-    if (onAssistantClick != null) {
+    if (isLocked) {
+        val fabInteractionSource = remember { MutableInteractionSource() }
+        val fabScale = rememberPressScale(fabInteractionSource)
+
+        FloatingActionButton(
+            modifier =
+                modifier.graphicsLayer {
+                    scaleX = fabScale
+                    scaleY = fabScale
+                },
+            onClick = onClick,
+            interactionSource = fabInteractionSource,
+            shape = shape,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            elevation =
+                FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 6.dp,
+                    pressedElevation = 6.dp,
+                ),
+            content = {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = stringResource(Res.string.locked),
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+        )
+    } else if (onAssistantClick != null) {
         val assistantInteractionSource = remember { MutableInteractionSource() }
         val assistantScale = rememberPressScale(assistantInteractionSource)
 

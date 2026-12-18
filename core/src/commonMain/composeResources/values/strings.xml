@@ -23,6 +23,7 @@
     <string name="not_default_tag">Not default tag</string>
     <string name="view_journal_entry_day">View by date</string>
     <string name="go_to_date">Go to date</string>
+    <string name="locked">Locked</string>
     <string name="notify">Notify</string>
     <string name="notify_now">Now</string>
     <string name="notify_fifteen_minutes">15 minutes</string>

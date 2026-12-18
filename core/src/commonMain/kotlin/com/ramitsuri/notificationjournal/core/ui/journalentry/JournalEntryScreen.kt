@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -91,6 +92,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
 import com.ramitsuri.notificationjournal.core.ui.components.Date
 import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
 import com.ramitsuri.notificationjournal.core.ui.components.DayStatusBadges
+import com.ramitsuri.notificationjournal.core.ui.components.EntryDayHighlight
 import com.ramitsuri.notificationjournal.core.ui.components.FailingReconcileChecksDialog
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
@@ -115,11 +117,22 @@ import notificationjournal.core.generated.resources.delete_warning_message
 import notificationjournal.core.generated.resources.no_items
 import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.reconcile_anyway
+import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 
+/**
+ * Screen displaying entries for a journal day in either Queue mode or Browse mode.
+ *
+ * - In Queue mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.JournalEntry]): pages through
+ *   unreconciled dates using horizontal pager, displays full toolbar actions, supports adding/editing,
+ *   empty tags option, and VoiceNotesBanner.
+ * - In Browse mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.ViewJournalEntryDay]): displays
+ *   single calendar dates, starts non-empty days locked (tap to copy entry text, editing disabled), uses a
+ *   streamlined top bar with Back + Date + Calendar picker, hides empty tags, and shows Locked FAB.
+ */
 @Composable
 fun JournalEntryScreen(
     state: ViewState,
@@ -211,7 +224,25 @@ fun JournalEntryScreen(
                 .focusRequester(focusRequester)
                 .focusable()
                 .onKeyEvent {
-                    if (
+                    if (state.isLocked) {
+                        if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) {
+                            focusManager.moveFocus(FocusDirection.Down)
+                        } else if (it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown) {
+                            focusManager.moveFocus(FocusDirection.Up)
+                        } else if ((it.key == Key.J || it.key == Key.DirectionLeft) &&
+                            it.type == KeyEventType.KeyDown
+                        ) {
+                            coroutineScope.launch { pagerState.animateScrollBy(pages = -1, dayPages = dayPages) }
+                            true
+                        } else if ((it.key == Key.K || it.key == Key.DirectionRight) &&
+                            it.type == KeyEventType.KeyDown
+                        ) {
+                            coroutineScope.launch { pagerState.animateScrollBy(pages = 1, dayPages = dayPages) }
+                            true
+                        } else {
+                            false
+                        }
+                    } else if (
                         it.isMetaPressed &&
                         it.key == Key.N &&
                         it.isShiftPressed &&
@@ -276,11 +307,21 @@ fun JournalEntryScreen(
                     }
                 },
         floatingActionButton = {
-            JournalFab(
-                modifier = Modifier.padding(bottom = 32.dp),
-                onClick = { onEntryScreenAction(EntryScreenAction.AddWithDate()) },
-                onAssistantClick = onAssistantRequested,
-            )
+            if (state.isBrowseMode) {
+                if (state.isLocked) {
+                    JournalFab(
+                        modifier = Modifier.padding(bottom = 32.dp),
+                        isLocked = true,
+                        onClick = { },
+                    )
+                }
+            } else {
+                JournalFab(
+                    modifier = Modifier.padding(bottom = 32.dp),
+                    onClick = { onEntryScreenAction(EntryScreenAction.AddWithDate()) },
+                    onAssistantClick = onAssistantRequested,
+                )
+            }
         },
     ) { paddingValues ->
         Column(
@@ -328,6 +369,8 @@ fun JournalEntryScreen(
                 isConnected = state.isConnected,
                 notUploadedCount = state.notUploadedCount,
                 showDayActions = showDayActions,
+                isBrowseMode = state.isBrowseMode,
+                isLocked = state.isLocked,
                 onFailingReconcileChecksClick = {
                     onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
                 },
@@ -356,10 +399,12 @@ fun JournalEntryScreen(
                 )
             }
 
-            VoiceNotesBanner(
-                state = state,
-                onReviewVoiceNote = onReviewVoiceNote,
-            )
+            if (!state.isBrowseMode) {
+                VoiceNotesBanner(
+                    state = state,
+                    onReviewVoiceNote = onReviewVoiceNote,
+                )
+            }
 
             if (dates.isEmpty()) {
                 Column(
@@ -421,6 +466,8 @@ fun JournalEntryScreen(
                                         showEmptyTags = state.showEmptyTags,
                                         showConflictDiffInline = state.showConflictDiffInline,
                                         allowNotify = state.allowNotify,
+                                        isLocked = state.isLocked,
+                                        highlight = state.highlight,
                                         failingReconcileCheckCount = state.failingReconcileChecks.size,
                                         onFailingReconcileChecksClick = {
                                             onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
@@ -632,6 +679,8 @@ private fun Toolbar(
     isConnected: Boolean,
     notUploadedCount: Int,
     showDayActions: Boolean,
+    isBrowseMode: Boolean = false,
+    isLocked: Boolean = false,
     onFailingReconcileChecksClick: () -> Unit,
     onReconcileClicked: () -> Unit,
     onSyncDayClicked: () -> Unit,
@@ -695,21 +744,35 @@ private fun Toolbar(
                 }
             },
             actions = {
-                JournalEntryToolbarActions(
-                    isConnected = isConnected,
-                    notUploadedCount = notUploadedCount,
-                    showDayActions = showDayActions,
-                    onReconcileClicked = onReconcileClicked,
-                    onSyncClicked = onSyncClicked,
-                    onResetReceiveHelper = onResetReceiveHelper,
-                    onViewByDate = onViewByDate,
-                    onSearchClicked = onSearchClicked,
-                    onSyncDayClicked = onSyncDayClicked,
-                    onSettingsClicked = onSettingsClicked,
-                )
+                if (isBrowseMode) {
+                    CircleIconButton(
+                        onClick = onViewByDate,
+                        circleSize = 36.dp,
+                        touchTargetSize = 42.dp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarToday,
+                            contentDescription = stringResource(Res.string.view_journal_entry_day),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    JournalEntryToolbarActions(
+                        isConnected = isConnected,
+                        notUploadedCount = notUploadedCount,
+                        showDayActions = showDayActions,
+                        onReconcileClicked = onReconcileClicked,
+                        onSyncClicked = onSyncClicked,
+                        onResetReceiveHelper = onResetReceiveHelper,
+                        onViewByDate = onViewByDate,
+                        onSearchClicked = onSearchClicked,
+                        onSyncDayClicked = onSyncDayClicked,
+                        onSettingsClicked = onSettingsClicked,
+                    )
+                }
             },
         )
-        if (untaggedCount > 0 || conflictCount > 0 || failingReconcileCheckCount > 0) {
+        if (!isLocked && (untaggedCount > 0 || conflictCount > 0 || failingReconcileCheckCount > 0)) {
             Box(
                 modifier =
                     Modifier
@@ -745,6 +808,8 @@ private fun List(
     showEmptyTags: Boolean,
     showConflictDiffInline: Boolean,
     allowNotify: Boolean,
+    isLocked: Boolean,
+    highlight: EntryDayHighlight?,
     failingReconcileCheckCount: Int,
     onFailingReconcileChecksClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -762,13 +827,18 @@ private fun List(
         showConflictDiffInline = showConflictDiffInline,
         onAction = onAction,
         config =
-            JournalEntryDayConfig.allEnabled.copy(
-                allowReconcile = false,
-                allowUpload = false,
-                showHeader = false,
-            ),
+            if (isLocked) {
+                JournalEntryDayConfig.allDisabled.copy(showHeader = false)
+            } else {
+                JournalEntryDayConfig.allEnabled.copy(
+                    allowReconcile = false,
+                    allowUpload = false,
+                    showHeader = false,
+                )
+            },
         allowNotify = allowNotify,
         showContent = showContent,
+        entryDayHighlight = highlight,
         failingReconcileCheckCount = failingReconcileCheckCount,
         onFailingReconcileChecksClick = onFailingReconcileChecksClick,
         modifier = modifier,

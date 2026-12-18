@@ -21,6 +21,7 @@ import com.ramitsuri.notificationjournal.core.network.WebSocketHelper
 import com.ramitsuri.notificationjournal.core.repository.ExportRepository
 import com.ramitsuri.notificationjournal.core.repository.JournalRepository
 import com.ramitsuri.notificationjournal.core.sync.AppLifecycleCoordinator
+import com.ramitsuri.notificationjournal.core.ui.components.EntryDayHighlight
 import com.ramitsuri.notificationjournal.core.utils.JournalEntryNotificationHelper
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import com.ramitsuri.notificationjournal.core.utils.combine
@@ -46,11 +47,22 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 
+/**
+ * ViewModel backing both Queue mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.JournalEntry])
+ * and Browse mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.ViewJournalEntryDay]).
+ *
+ * Both routes share this ViewModel and [JournalEntryScreen]:
+ * - Queue mode (`Route.JournalEntry`) displays unreconciled dates from `Navigator.dates`, allows editing,
+ *   shows full toolbar actions, empty tags option, and VoiceNotesBanner.
+ * - Browse mode (`Route.ViewJournalEntryDay`) displays single calendar dates, starts non-empty days locked
+ *   (tap to copy entry text, editing disabled), uses a streamlined toolbar with Back + Date + Calendar picker,
+ *   hides empty tags, and replaces the FAB with a Locked FAB indicator.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class JournalEntryViewModel
     @AssistedInject
     constructor(
-        @Assisted initialDate: LocalDate,
+        @Assisted mode: Mode,
         private val repository: JournalRepository,
         private val exportRepository: ExportRepository?,
         private val tagsDao: TagsDao,
@@ -62,15 +74,33 @@ class JournalEntryViewModel
         platformConfig: PlatformConfig,
         private val notificationHelper: JournalEntryNotificationHelper?,
     ) : ViewModel() {
+        sealed interface Mode {
+            val initialDate: LocalDate
+            val highlightEntryId: String?
+
+            data class Queue(
+                override val initialDate: LocalDate,
+                override val highlightEntryId: String? = null,
+            ) : Mode
+
+            data class Browse(
+                override val initialDate: LocalDate,
+                override val highlightEntryId: String? = null,
+            ) : Mode
+        }
+
         @AssistedFactory
         interface Factory {
-            fun create(initialDate: LocalDate): JournalEntryViewModel
+            fun create(mode: Mode): JournalEntryViewModel
         }
+
+        private val isBrowseMode: Boolean = mode is Mode.Browse
+        private val highlightEntryId: String? = mode.highlightEntryId
 
         private val allowNotify: Boolean = platformConfig.allowJournalEntryNotify
 
         private val contentForCopy: MutableStateFlow<String> = MutableStateFlow("")
-        private val selectedDate: MutableStateFlow<LocalDate> = MutableStateFlow(initialDate)
+        private val selectedDate: MutableStateFlow<LocalDate> = MutableStateFlow(mode.initialDate)
         private val reconcileDialogState: MutableStateFlow<ReconcileDialogState?> = MutableStateFlow(null)
         private val showFailingReconcileChecksDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
@@ -95,7 +125,7 @@ class JournalEntryViewModel
                 (date, entries),
                 forUploadCount,
                 entryConflicts,
-                showEmptyTags,
+                prefShowEmptyTags,
                 showConflictDiffInline,
                 isConnected,
                 voiceNotes,
@@ -122,26 +152,40 @@ class JournalEntryViewModel
                 if (showFailingChecksDialog && failingReconcileChecks.isEmpty()) {
                     showFailingReconcileChecksDialog.value = false
                 }
+                val effectiveShowEmptyTags = if (isBrowseMode) false else prefShowEmptyTags
+                val highlight =
+                    highlightEntryId?.let { entryId ->
+                        val index = getEntryIndex(dayGroup, entryId, effectiveShowEmptyTags)
+                        if (index != null) {
+                            EntryDayHighlight(index, entryId)
+                        } else {
+                            null
+                        }
+                    }
+                val isLocked = isBrowseMode && dayGroup.tagGroups.any { it.entries.isNotEmpty() }
                 ViewState(
                     dayGroup = dayGroup,
+                    isBrowseMode = isBrowseMode,
+                    isLocked = isLocked,
                     tags = tags,
                     notUploadedCount = forUploadCount,
                     entryConflicts = entryConflicts.filter { entryIds.contains(it.entryId) },
                     showConflictDiffInline = showConflictDiffInline,
                     contentForCopy = contentForCopy,
-                    showEmptyTags = showEmptyTags,
-                    allowNotify = allowNotify,
+                    showEmptyTags = effectiveShowEmptyTags,
+                    allowNotify = if (isLocked) false else allowNotify,
                     isConnected = isConnected,
                     voiceNotes = voiceNotes,
                     failingReconcileChecks = failingReconcileChecks,
                     showFailingReconcileChecksDialog =
                         showFailingChecksDialog && failingReconcileChecks.isNotEmpty(),
                     reconcileDialogState = reconcileDialogState,
+                    highlight = highlight,
                 )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = ViewState(dayGroup = null),
+                initialValue = ViewState(dayGroup = null, isBrowseMode = isBrowseMode),
             )
 
         fun onDateSelected(date: LocalDate) {
@@ -481,6 +525,25 @@ class JournalEntryViewModel
                 copyEmptyTags = prefManager.copyWithEmptyTags().first(),
             )
 
+        private fun getEntryIndex(
+            dayGroup: DayGroup?,
+            entryId: String?,
+            showEmptyTags: Boolean,
+        ): Int? {
+            if (dayGroup == null || entryId == null) {
+                return null
+            }
+            val tagGroups =
+                if (showEmptyTags) {
+                    dayGroup.tagGroups
+                } else {
+                    dayGroup.tagGroups.filter { it.entries.isNotEmpty() }
+                }
+            return tagGroups
+                .indexOfFirst { tagGroup -> tagGroup.entries.any { it.id == entryId } }
+                .takeIf { it >= 0 }
+        }
+
         companion object {
             private const val TAG = "JournalEntryViewModel"
         }
@@ -488,6 +551,8 @@ class JournalEntryViewModel
 
 data class ViewState(
     val dayGroup: DayGroup?,
+    val isBrowseMode: Boolean = false,
+    val isLocked: Boolean = false,
     val tags: List<Tag> = listOf(),
     // Total across days
     val notUploadedCount: Int = 0,
@@ -501,6 +566,7 @@ data class ViewState(
     val failingReconcileChecks: List<ReconcileCheck> = listOf(),
     val showFailingReconcileChecksDialog: Boolean = false,
     val reconcileDialogState: ReconcileDialogState? = null,
+    val highlight: EntryDayHighlight? = null,
 ) {
     val pendingVoiceNotesCount: Int
         get() = voiceNotes.count { it.status == VoiceNoteStatus.PROCESSING }

@@ -7,7 +7,6 @@ import com.ramitsuri.notificationjournal.core.ui.addjournal.AddJournalEntryViewM
 import com.ramitsuri.notificationjournal.core.ui.editjournal.EditJournalEntryViewModel
 import com.ramitsuri.notificationjournal.core.ui.import.ImportViewModel
 import com.ramitsuri.notificationjournal.core.ui.journalentry.JournalEntryViewModel
-import com.ramitsuri.notificationjournal.core.ui.journalentryday.ViewJournalEntryDayViewModel
 import com.ramitsuri.notificationjournal.core.ui.journalentrylist.JournalEntryDaysViewModel
 import com.ramitsuri.notificationjournal.core.ui.log.LogScreenViewModel
 import com.ramitsuri.notificationjournal.core.ui.reconcilechecks.ReconcileChecksViewModel
@@ -20,7 +19,6 @@ import kotlin.reflect.KClass
 interface NavViewModelFactories {
     val addJournalEntryViewModelFactory: AddJournalEntryViewModel.Factory
     val editJournalEntryViewModelFactory: EditJournalEntryViewModel.Factory
-    val viewJournalEntryDayViewModelFactory: ViewJournalEntryDayViewModel.Factory
     val journalEntryViewModelFactory: JournalEntryViewModel.Factory
     val journalEntryDaysViewModel: JournalEntryDaysViewModel
     val tagsViewModel: TagsViewModel

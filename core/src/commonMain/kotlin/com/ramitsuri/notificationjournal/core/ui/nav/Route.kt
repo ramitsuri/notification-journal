@@ -11,6 +11,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object JournalEntryDays : Route
 
+    /**
+     * Detail pane route for Queue mode in `ListDetailScene`.
+     * Pages with wrap-around strictly across unreconciled queue dates.
+     */
     @Serializable
     data class JournalEntry(
         @SerialName(Args.JOURNAL_ENTRY_DATE)
@@ -91,6 +95,11 @@ sealed interface Route : NavKey {
     @Serializable
     data object Import : Route
 
+    /**
+     * Full-screen route for Browse mode.
+     * Pages 1 calendar day at a time, avoiding ambiguity when viewing an unreconciled date
+     * from Calendar/Search vs queue paging.
+     */
     @Serializable
     data class ViewJournalEntryDay(
         @SerialName("date")

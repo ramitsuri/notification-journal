@@ -32,8 +32,6 @@ import com.ramitsuri.notificationjournal.core.ui.import.ImportViewModel
 import com.ramitsuri.notificationjournal.core.ui.journalentry.EntryScreenAction
 import com.ramitsuri.notificationjournal.core.ui.journalentry.JournalEntryScreen
 import com.ramitsuri.notificationjournal.core.ui.journalentry.JournalEntryViewModel
-import com.ramitsuri.notificationjournal.core.ui.journalentryday.ViewJournalEntryDayScreen
-import com.ramitsuri.notificationjournal.core.ui.journalentryday.ViewJournalEntryDayViewModel
 import com.ramitsuri.notificationjournal.core.ui.journalentrylist.JournalEntryDaysScreen
 import com.ramitsuri.notificationjournal.core.ui.journalentrylist.JournalEntryDaysViewModel
 import com.ramitsuri.notificationjournal.core.ui.log.LogScreen
@@ -133,7 +131,15 @@ fun NavGraph(
                 val dates by navigator.dates.collectAsStateWithLifecycle()
                 val viewModel: JournalEntryViewModel =
                     viewModel(
-                        factory = viewModelFactory { navFactories.journalEntryViewModelFactory.create(selectedDate) },
+                        factory =
+                            viewModelFactory {
+                                navFactories.journalEntryViewModelFactory.create(
+                                    JournalEntryViewModel.Mode.Queue(
+                                        initialDate = selectedDate,
+                                        highlightEntryId = arg.highlightEntryId,
+                                    ),
+                                )
+                            },
                     )
                 LaunchedEffect(selectedDate) {
                     viewModel.onDateSelected(selectedDate)
@@ -569,18 +575,59 @@ fun NavGraph(
             }
 
             entry<Route.ViewJournalEntryDay> { arg ->
-                val viewModel: ViewJournalEntryDayViewModel =
+                val dates = remember(arg.date) { listOf(arg.date) }
+                val viewModel: JournalEntryViewModel =
                     viewModel(
-                        factory = viewModelFactory { navFactories.viewJournalEntryDayViewModelFactory.create(arg) },
+                        factory =
+                            viewModelFactory {
+                                navFactories.journalEntryViewModelFactory.create(
+                                    JournalEntryViewModel.Mode.Browse(
+                                        initialDate = arg.date,
+                                        highlightEntryId = arg.entryId,
+                                    ),
+                                )
+                            },
                     )
+                val state =
+                    rememberNavigationEventState(
+                        currentInfo = NavigationEventInfo.None,
+                    )
+                NavigationBackHandler(
+                    state = state,
+                    onBackCompleted = {
+                        navigator.goBack()
+                    },
+                )
 
                 val viewState by viewModel.state.collectAsStateWithLifecycle()
-                ViewJournalEntryDayScreen(
+                JournalEntryScreen(
                     state = viewState,
+                    dates = dates,
+                    selectedDate = arg.date,
+                    onDateSettled = { viewModel.onDateSelected(it) },
+                    showBackButton = true,
                     showContent = showContent,
-                    onBackClick = { navigator.goBack() },
-                    onDateSelected = viewModel::onDateSelected,
-                    onAction = { action ->
+                    pagerScrollEnabled = false,
+                    onAssistantRequested = onAssistantRequested,
+                    onReviewVoiceNote = onReviewVoiceNote,
+                    onEntryScreenAction = { action ->
+                        when (action) {
+                            is EntryScreenAction.Copy -> {
+                                viewModel.onContentCopied()
+                            }
+
+                            is EntryScreenAction.NavToViewJournalEntryDay -> {
+                                navigator.navigate(Route.ViewJournalEntryDay(date = action.date))
+                            }
+
+                            is EntryScreenAction.NavBack -> {
+                                navigator.goBack()
+                            }
+
+                            else -> {}
+                        }
+                    },
+                    onDayGroupAction = { action ->
                         when (action) {
                             is DayGroupAction.CopyEntry -> {
                                 viewModel.onCopy(action.entry)
@@ -589,7 +636,6 @@ fun NavGraph(
                             else -> {}
                         }
                     },
-                    onContentCopied = viewModel::onContentCopied,
                 )
             }
         }
