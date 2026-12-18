@@ -335,9 +335,17 @@ fun NavGraph(
 
                 val savedDate by viewModel.savedDate.collectAsStateWithLifecycle()
                 LaunchedEffect(savedDate) {
-                    if (savedDate != null) {
+                    val date = savedDate
+                    if (date != null) {
                         navigator.goBack()
-                        navigator.selectDate(savedDate)
+                        val currentDestination = navigator.backstack.lastOrNull()
+                        if (currentDestination is Route.ViewJournalEntryDay) {
+                            if (date != currentDestination.date) {
+                                navigator.navigate(Route.ViewJournalEntryDay(date = date))
+                            }
+                        } else {
+                            navigator.selectDate(date)
+                        }
                     }
                 }
 
@@ -607,11 +615,19 @@ fun NavGraph(
                     onDateSettled = { viewModel.onDateSelected(it) },
                     showBackButton = true,
                     showContent = showContent,
-                    pagerScrollEnabled = false,
+                    pagerScrollEnabled = !isDesktop,
                     onAssistantRequested = onAssistantRequested,
                     onReviewVoiceNote = onReviewVoiceNote,
                     onEntryScreenAction = { action ->
                         when (action) {
+                            is EntryScreenAction.AddWithDate -> {
+                                navigator.navigate(
+                                    Route.AddEntry.fromDate(
+                                        action.date,
+                                    ),
+                                )
+                            }
+
                             is EntryScreenAction.Copy -> {
                                 viewModel.onContentCopied()
                             }

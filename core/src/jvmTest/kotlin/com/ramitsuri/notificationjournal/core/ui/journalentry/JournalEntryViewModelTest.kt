@@ -29,6 +29,8 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +38,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.time.Clock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class JournalEntryViewModelTest : BaseTest() {
@@ -1509,6 +1512,98 @@ class JournalEntryViewModelTest : BaseTest() {
             assertEquals(1, stateBrowse.highlight?.index)
             assertEquals(targetId, stateBrowse.highlight?.entryId)
             collectJobBrowse.cancel()
+        }
+
+    @Test
+    fun testOnDateSelectedAndNextDayCappedAtToday() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = today))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            val initialState = viewModel.state.first { it.dayGroup?.date == today }
+            assertEquals(today, initialState.dayGroup?.date)
+
+            val futureDate = LocalDate.fromEpochDays(today.toEpochDays() + 5)
+            viewModel.onDateSelected(futureDate)
+
+            val cappedState = viewModel.state.first { it.dayGroup != null }
+            assertEquals(today, cappedState.dayGroup?.date)
+
+            viewModel.nextDay()
+            val nextDayState = viewModel.state.first { it.dayGroup != null }
+            assertEquals(today, nextDayState.dayGroup?.date)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testPreviousDayAndEmptyDayStateInBrowseMode() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val initialDate = LocalDate(2025, 1, 15)
+            val prevDate = LocalDate(2025, 1, 14)
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = initialDate))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            val initialState = viewModel.state.first { it.dayGroup?.date == initialDate }
+            assertEquals(initialDate, initialState.dayGroup?.date)
+
+            viewModel.previousDay()
+
+            val prevDayState = viewModel.state.first { it.dayGroup?.date == prevDate }
+            assertEquals(prevDate, prevDayState.dayGroup?.date)
+            assertTrue(prevDayState.dayGroup!!.tagGroups.isEmpty())
+            assertFalse(prevDayState.isLocked)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testHighlightClearedOnDateChange() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            val tag1 = Tag(id = "1", value = "Work", order = 1, icon = "work")
+            tagsDao.clearAndInsert(listOf(tag1))
+
+            val date = LocalDate(2025, 1, 15)
+            val otherDate = LocalDate(2025, 1, 14)
+            val targetId = "target-entry-id"
+            db.journalEntryDao().insert(
+                JournalEntry(
+                    id = targetId,
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "work entry",
+                    tag = "Work",
+                ),
+            )
+
+            val viewModel =
+                createViewModel(
+                    mode = JournalEntryViewModel.Mode.Browse(initialDate = date, highlightEntryId = targetId),
+                )
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            val stateWithHighlight = viewModel.state.first { it.highlight != null }
+            assertEquals(targetId, stateWithHighlight.highlight?.entryId)
+
+            viewModel.onDateSelected(otherDate)
+
+            val stateOtherDate = viewModel.state.first { it.dayGroup?.date == otherDate }
+            assertNull(stateOtherDate.highlight)
+
+            collectJob.cancel()
         }
 
     private fun TestScope.createViewModel(

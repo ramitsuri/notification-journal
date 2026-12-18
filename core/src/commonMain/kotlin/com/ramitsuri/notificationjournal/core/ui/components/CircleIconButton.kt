@@ -28,6 +28,8 @@ fun CircleIconButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val effectiveContainerColor = if (enabled) containerColor else containerColor.copy(alpha = 0.38f)
+    val effectiveContentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f)
     Box(
         modifier =
             modifier
@@ -45,10 +47,10 @@ fun CircleIconButton(
                 Modifier
                     .size(circleSize)
                     .clip(CircleShape)
-                    .background(containerColor),
+                    .background(effectiveContainerColor),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalContentColor provides contentColor) {
+            CompositionLocalProvider(LocalContentColor provides effectiveContentColor) {
                 content()
             }
         }

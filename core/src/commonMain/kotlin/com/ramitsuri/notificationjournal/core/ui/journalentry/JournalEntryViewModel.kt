@@ -43,6 +43,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -154,13 +157,17 @@ class JournalEntryViewModel
                 }
                 val effectiveShowEmptyTags = if (isBrowseMode) false else prefShowEmptyTags
                 val highlight =
-                    highlightEntryId?.let { entryId ->
-                        val index = getEntryIndex(dayGroup, entryId, effectiveShowEmptyTags)
-                        if (index != null) {
-                            EntryDayHighlight(index, entryId)
-                        } else {
-                            null
+                    if (date == mode.initialDate) {
+                        highlightEntryId?.let { entryId ->
+                            val index = getEntryIndex(dayGroup, entryId, effectiveShowEmptyTags)
+                            if (index != null) {
+                                EntryDayHighlight(index, entryId)
+                            } else {
+                                null
+                            }
                         }
+                    } else {
+                        null
                     }
                 val isLocked = isBrowseMode && dayGroup.tagGroups.any { it.entries.isNotEmpty() }
                 ViewState(
@@ -189,11 +196,23 @@ class JournalEntryViewModel
             )
 
         fun onDateSelected(date: LocalDate) {
-            if (selectedDate.value != date) {
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+            val clampedDate = if (date > today) today else date
+            if (selectedDate.value != clampedDate) {
                 reconcileDialogState.value = null
                 showFailingReconcileChecksDialog.value = false
             }
-            selectedDate.value = date
+            selectedDate.value = clampedDate
+        }
+
+        fun previousDay() {
+            val previousDate = LocalDate.fromEpochDays(selectedDate.value.toEpochDays() - 1)
+            onDateSelected(previousDate)
+        }
+
+        fun nextDay() {
+            val nextDate = LocalDate.fromEpochDays(selectedDate.value.toEpochDays() + 1)
+            onDateSelected(nextDate)
         }
 
         /**

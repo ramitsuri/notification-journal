@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.AlertDialog
@@ -114,8 +116,10 @@ import notificationjournal.core.generated.resources.alert
 import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.cancel
 import notificationjournal.core.generated.resources.delete_warning_message
+import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.no_items
 import notificationjournal.core.generated.resources.ok
+import notificationjournal.core.generated.resources.previous_day
 import notificationjournal.core.generated.resources.reconcile_anyway
 import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
@@ -153,7 +157,18 @@ fun JournalEntryScreen(
 
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
-    val dayPages = remember(dates) { dates.toDayPages() }
+    val minDate = remember { LocalDate(1970, 1, 1) }
+    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val dayPages =
+        remember(dates, state.isBrowseMode, today) {
+            if (state.isBrowseMode) {
+                val minEpoch = minDate.toEpochDays()
+                val todayEpoch = today.toEpochDays()
+                (minEpoch..todayEpoch).map { DayPage(date = LocalDate.fromEpochDays(it), isCopy = false) }
+            } else {
+                dates.toDayPages()
+            }
+        }
     val pagerState = rememberDayPagerState(dayPages, selectedDate, onDateSettled)
 
     // The view needs to be focussed for it to receive keyboard events. Request again when the day
@@ -314,6 +329,14 @@ fun JournalEntryScreen(
                         isLocked = true,
                         onClick = { },
                     )
+                } else {
+                    val displayDate =
+                        dayPages.getOrNull(pagerState.currentPage)?.date ?: selectedDate
+                    JournalFab(
+                        modifier = Modifier.padding(bottom = 32.dp),
+                        onClick = { onEntryScreenAction(EntryScreenAction.AddWithDate(displayDate)) },
+                        onAssistantClick = onAssistantRequested,
+                    )
                 }
             } else {
                 JournalFab(
@@ -342,12 +365,8 @@ fun JournalEntryScreen(
                     rememberTopAppBarState(),
                 )
             val displayDate =
-                if (dates.isNotEmpty()) {
-                    dayPages.getOrNull(pagerState.currentPage)?.date ?: selectedDate
-                } else {
-                    null
-                }
-            val activeDayGroup = displayDate?.let { date -> state.dayGroup?.takeIf { it.date == date } }
+                dayPages.getOrNull(pagerState.currentPage)?.date ?: selectedDate
+            val activeDayGroup = displayDate.let { date -> state.dayGroup?.takeIf { it.date == date } }
             val showDayActions = activeDayGroup != null && activeDayGroup.tagGroups.any { it.entries.isNotEmpty() }
 
             LaunchedEffect(displayDate, showDayActions) {
@@ -363,6 +382,7 @@ fun JournalEntryScreen(
                 scrollBehavior = scrollBehavior,
                 showBackButton = showBackButton,
                 displayDate = displayDate,
+                minDate = minDate,
                 untaggedCount = activeDayGroup?.untaggedCount ?: 0,
                 conflictCount = if (activeDayGroup != null) state.dayGroupConflictCount else 0,
                 failingReconcileCheckCount = if (activeDayGroup != null) state.failingReconcileChecks.size else 0,
@@ -371,6 +391,12 @@ fun JournalEntryScreen(
                 showDayActions = showDayActions,
                 isBrowseMode = state.isBrowseMode,
                 isLocked = state.isLocked,
+                onPreviousDayClicked = {
+                    coroutineScope.launch { pagerState.animateScrollBy(pages = -1, dayPages = dayPages) }
+                },
+                onNextDayClicked = {
+                    coroutineScope.launch { pagerState.animateScrollBy(pages = 1, dayPages = dayPages) }
+                },
                 onFailingReconcileChecksClick = {
                     onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
                 },
@@ -385,16 +411,19 @@ fun JournalEntryScreen(
             )
 
             if (showDatePicker) {
-                val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
                 Date(
                     selectedDate = selectedDate,
-                    allowedSelections = LocalDate(1970, 1, 1)..today,
+                    allowedSelections = minDate..today,
                     onDismiss = { showDatePicker = false },
                     onResetDate = { },
                     onResetDateToToday = null,
                     onDateSelected = { pickedDate ->
                         showDatePicker = false
-                        onEntryScreenAction(EntryScreenAction.NavToViewJournalEntryDay(pickedDate))
+                        if (state.isBrowseMode) {
+                            onDateSettled(pickedDate)
+                        } else {
+                            onEntryScreenAction(EntryScreenAction.NavToViewJournalEntryDay(pickedDate))
+                        }
                     },
                 )
             }
@@ -673,6 +702,7 @@ private fun Toolbar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     showBackButton: Boolean,
     displayDate: LocalDate?,
+    minDate: LocalDate = LocalDate(1970, 1, 1),
     untaggedCount: Int,
     conflictCount: Int,
     failingReconcileCheckCount: Int,
@@ -681,6 +711,8 @@ private fun Toolbar(
     showDayActions: Boolean,
     isBrowseMode: Boolean = false,
     isLocked: Boolean = false,
+    onPreviousDayClicked: (() -> Unit)? = null,
+    onNextDayClicked: (() -> Unit)? = null,
     onFailingReconcileChecksClick: () -> Unit,
     onReconcileClicked: () -> Unit,
     onSyncDayClicked: () -> Unit,
@@ -745,16 +777,48 @@ private fun Toolbar(
             },
             actions = {
                 if (isBrowseMode) {
-                    CircleIconButton(
-                        onClick = onViewByDate,
-                        circleSize = 36.dp,
-                        touchTargetSize = 42.dp,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarToday,
-                            contentDescription = stringResource(Res.string.view_journal_entry_day),
-                            modifier = Modifier.size(18.dp),
-                        )
+                        val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+                        val isPreviousEnabled = displayDate != null && displayDate > minDate
+                        val isNextEnabled = displayDate != null && displayDate < today
+
+                        CircleIconButton(
+                            onClick = { onPreviousDayClicked?.invoke() },
+                            enabled = isPreviousEnabled,
+                            circleSize = 36.dp,
+                            touchTargetSize = 42.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = stringResource(Res.string.previous_day),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        CircleIconButton(
+                            onClick = { onNextDayClicked?.invoke() },
+                            enabled = isNextEnabled,
+                            circleSize = 36.dp,
+                            touchTargetSize = 42.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = stringResource(Res.string.next_day),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        CircleIconButton(
+                            onClick = onViewByDate,
+                            circleSize = 36.dp,
+                            touchTargetSize = 42.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = stringResource(Res.string.view_journal_entry_day),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 } else {
                     JournalEntryToolbarActions(
