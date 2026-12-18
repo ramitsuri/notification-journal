@@ -1,6 +1,7 @@
 package com.ramitsuri.notificationjournal.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -65,7 +66,13 @@ fun TagChip(
                 .alpha(if (enabled) 1f else 0.38f)
                 .clip(CircleShape)
                 .background(containerColor)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .then(
+                    if (selected) {
+                        Modifier.border(width = 1.5.dp, color = palette.accent, shape = CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
     ) {
         TagIcon(

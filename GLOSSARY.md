@@ -6,7 +6,7 @@ A personal journaling app for capturing quick entries throughout the day, organi
 
 **Tag**:
 A user-defined classification assigned to a Journal Entry to group related entries within a day.
-_Avoid_: Category, label
+_Avoid_: Category, label, topic
 
 **Journal Entry**:
 A single timestamped note captured by the user, belonging to at most one Tag.

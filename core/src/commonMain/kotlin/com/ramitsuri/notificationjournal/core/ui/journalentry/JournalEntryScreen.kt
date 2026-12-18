@@ -1,13 +1,26 @@
 package com.ramitsuri.notificationjournal.core.ui.journalentry
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,6 +37,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -31,7 +46,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -47,11 +61,10 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,9 +78,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -79,10 +93,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -99,6 +113,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
 import com.ramitsuri.notificationjournal.core.ui.components.DayStatusBadges
 import com.ramitsuri.notificationjournal.core.ui.components.EntryDayHighlight
 import com.ramitsuri.notificationjournal.core.ui.components.FailingReconcileChecksDialog
+import com.ramitsuri.notificationjournal.core.ui.components.FloatingToolbarPill
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryToolbarActions
@@ -106,8 +121,12 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
+import com.ramitsuri.notificationjournal.core.ui.theme.Motion
+import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
-import com.ramitsuri.notificationjournal.core.utils.daySubheader
+import com.ramitsuri.notificationjournal.core.utils.dayOfMonthText
+import com.ramitsuri.notificationjournal.core.utils.dayOfWeek
+import com.ramitsuri.notificationjournal.core.utils.monthShort
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -132,7 +151,6 @@ import notificationjournal.core.generated.resources.unlock_day_title
 import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
-import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 /**
@@ -360,29 +378,21 @@ fun JournalEntryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val scrollBehavior =
-                TopAppBarDefaults.enterAlwaysScrollBehavior(
+                TopAppBarDefaults.pinnedScrollBehavior(
                     rememberTopAppBarState(),
                 )
             val displayDate =
                 dayPages.getOrNull(pagerState.currentPage)?.date ?: selectedDate
             val activeDayGroup = displayDate.let { date -> state.dayGroup?.takeIf { it.date == date } }
             val showDayActions = activeDayGroup != null && activeDayGroup.tagGroups.any { it.entries.isNotEmpty() }
-
-            LaunchedEffect(displayDate, showDayActions) {
-                val start = scrollBehavior.state.heightOffset
-                if (start != 0f) {
-                    animate(initialValue = start, targetValue = 0f) { value, _ ->
-                        scrollBehavior.state.heightOffset = value
-                    }
-                }
-            }
+            val totalEntriesCount = activeDayGroup?.tagGroups?.sumOf { it.entries.size }
 
             Toolbar(
-                scrollBehavior = scrollBehavior,
                 showBackButton = showBackButton,
                 displayDate = displayDate,
                 minDate = minDate,
                 today = today,
+                totalEntriesCount = totalEntriesCount,
                 untaggedCount = activeDayGroup?.untaggedCount ?: 0,
                 conflictCount = if (activeDayGroup != null) state.dayGroupConflictCount else 0,
                 failingReconcileCheckCount = if (activeDayGroup != null) state.failingReconcileChecks.size else 0,
@@ -764,11 +774,11 @@ private fun UnlockConfirmDialog(
 
 @Composable
 private fun Toolbar(
-    scrollBehavior: TopAppBarScrollBehavior? = null,
     showBackButton: Boolean,
     displayDate: LocalDate?,
     minDate: LocalDate = LocalDate(1970, 1, 1),
     today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault()),
+    totalEntriesCount: Int? = null,
     untaggedCount: Int,
     conflictCount: Int,
     failingReconcileCheckCount: Int,
@@ -790,133 +800,231 @@ private fun Toolbar(
     onResetReceiveHelper: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background),
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        TopAppBar(
-            scrollBehavior = scrollBehavior,
-            colors =
-                TopAppBarDefaults
-                    .topAppBarColors()
-                    .copy(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    ),
-            title = {
-                if (displayDate != null) {
-                    val dateSubheader = daySubheader(toFormat = displayDate)
-                    Column {
-                        Text(
-                            text = dateSubheader.primary,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (displayDate != null) {
+                val headerInteractionSource = remember { MutableInteractionSource() }
+                val dateClickModifier =
+                    if (showBackButton) {
+                        Modifier.clickable(
+                            interactionSource = headerInteractionSource,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = stringResource(Res.string.back),
+                            onClick = onBackClick,
                         )
-                        Text(
-                            text = dateSubheader.secondary,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    } else {
+                        Modifier
                     }
-                }
-            },
-            navigationIcon = {
-                if (showBackButton) {
-                    CircleIconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier.padding(start = 8.dp),
+                Row(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .then(dateClickModifier)
+                            .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .defaultMinSize(minWidth = 52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .animateContentSize(animationSpec = Motion.surfaceEnter())
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.back),
-                            modifier = Modifier.size(20.dp),
-                        )
+                        AnimatedContent(
+                            targetState = displayDate,
+                            transitionSpec = {
+                                val direction = if (targetState > initialState) 1 else -1
+                                (
+                                    fadeIn(Motion.surfaceEnter()) +
+                                        slideInVertically(Motion.surfaceEnter()) { direction * (it / 3) }
+                                ) togetherWith (
+                                    fadeOut(Motion.surfaceExit()) +
+                                        slideOutVertically(Motion.surfaceExit()) { -direction * (it / 3) }
+                                ) using SizeTransform(clip = false)
+                            },
+                            label = "headerDateBadge",
+                        ) { animatedDate ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = monthShort(toFormat = animatedDate).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                )
+                                Text(
+                                    text = dayOfMonthText(toFormat = animatedDate),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                if (animatedDate.year != today.year) {
+                                    Text(
+                                        text = animatedDate.year.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-            },
-            actions = {
-                if (isBrowseMode) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val isPreviousEnabled = displayDate != null && displayDate > minDate
-                        val isNextEnabled = displayDate != null && displayDate < today
 
-                        if (!isLocked && showDayActions) {
-                            BrowseToolbarButton(
-                                icon = Icons.Filled.Check,
-                                contentDescription = stringResource(Res.string.reconcile),
-                                onClick = onReconcileClicked,
-                            )
-                            BrowseToolbarButton(
-                                icon = Icons.Filled.Sync,
-                                contentDescription = stringResource(Res.string.sync_day),
-                                onClick = onSyncDayClicked,
-                            )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AnimatedContent(
+                                targetState = displayDate,
+                                transitionSpec = {
+                                    val direction = if (targetState > initialState) 1 else -1
+                                    (
+                                        fadeIn(Motion.surfaceEnter()) +
+                                            slideInVertically(Motion.surfaceEnter()) { direction * (it / 3) }
+                                    ) togetherWith (
+                                        fadeOut(Motion.surfaceExit()) +
+                                            slideOutVertically(Motion.surfaceExit()) { -direction * (it / 3) }
+                                    ) using SizeTransform(clip = false)
+                                },
+                                label = "headerWeekday",
+                            ) { animatedDate ->
+                                Text(
+                                    text = dayOfWeek(toFormat = animatedDate),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = totalEntriesCount != null,
+                                enter =
+                                    fadeIn(Motion.stateChange()) +
+                                        scaleIn(initialScale = 0.85f, animationSpec = Motion.stateChange()),
+                                exit =
+                                    fadeOut(Motion.surfaceExit()) +
+                                        scaleOut(targetScale = 0.85f, animationSpec = Motion.surfaceExit()),
+                            ) {
+                                val displayedCount = remember { mutableStateOf(0) }
+                                if (totalEntriesCount != null) {
+                                    displayedCount.value = totalEntriesCount
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    shape = CircleShape,
+                                ) {
+                                    AnimatedContent(
+                                        targetState = displayedCount.value,
+                                        transitionSpec = {
+                                            val direction = if (targetState > initialState) -1 else 1
+                                            (
+                                                fadeIn(Motion.stateChange()) +
+                                                    slideInVertically(Motion.stateChange()) { direction * (it / 2) }
+                                            ) togetherWith (
+                                                fadeOut(Motion.surfaceExit()) +
+                                                    slideOutVertically(Motion.surfaceExit()) { -direction * (it / 2) }
+                                            ) using SizeTransform(clip = false)
+                                        },
+                                        label = "headerTotalCount",
+                                    ) { animatedTotal ->
+                                        Text(
+                                            text = animatedTotal.toString(),
+                                            style = MaterialTheme.typography.monoMd,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
 
+                        AnimatedVisibility(
+                            visible =
+                                !isLocked &&
+                                    (untaggedCount > 0 || conflictCount > 0 || failingReconcileCheckCount > 0),
+                            enter =
+                                expandVertically(animationSpec = Motion.surfaceEnter()) +
+                                    fadeIn(animationSpec = Motion.surfaceEnter()),
+                            exit =
+                                shrinkVertically(animationSpec = Motion.surfaceExit()) +
+                                    fadeOut(animationSpec = Motion.surfaceExit()),
+                        ) {
+                            DayStatusBadges(
+                                untaggedCount = untaggedCount,
+                                conflictCount = conflictCount,
+                                failingReconcileCheckCount = failingReconcileCheckCount,
+                                onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (isBrowseMode) {
+                FloatingToolbarPill {
+                    val isPreviousEnabled = displayDate != null && displayDate > minDate
+                    val isNextEnabled = displayDate != null && displayDate < today
+
+                    if (!isLocked && showDayActions) {
                         BrowseToolbarButton(
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = stringResource(Res.string.previous_day),
-                            enabled = isPreviousEnabled,
-                            onClick = { onPreviousDayClicked?.invoke() },
+                            icon = Icons.Filled.Check,
+                            contentDescription = stringResource(Res.string.reconcile),
+                            onClick = onReconcileClicked,
                         )
                         BrowseToolbarButton(
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(Res.string.next_day),
-                            enabled = isNextEnabled,
-                            onClick = { onNextDayClicked?.invoke() },
-                        )
-                        BrowseToolbarButton(
-                            icon = Icons.Outlined.CalendarToday,
-                            contentDescription = stringResource(Res.string.view_journal_entry_day),
-                            onClick = onViewByDate,
+                            icon = Icons.Filled.Sync,
+                            contentDescription = stringResource(Res.string.sync_day),
+                            onClick = onSyncDayClicked,
                         )
                     }
-                } else {
-                    JournalEntryToolbarActions(
-                        isConnected = isConnected,
-                        notUploadedCount = notUploadedCount,
-                        showDayActions = showDayActions,
-                        onReconcileClicked = onReconcileClicked,
-                        onSyncClicked = onSyncClicked,
-                        onResetReceiveHelper = onResetReceiveHelper,
-                        onViewByDate = onViewByDate,
-                        onSearchClicked = onSearchClicked,
-                        onSyncDayClicked = onSyncDayClicked,
-                        onSettingsClicked = onSettingsClicked,
+
+                    BrowseToolbarButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(Res.string.previous_day),
+                        enabled = isPreviousEnabled,
+                        onClick = { onPreviousDayClicked?.invoke() },
+                    )
+                    BrowseToolbarButton(
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(Res.string.next_day),
+                        enabled = isNextEnabled,
+                        onClick = { onNextDayClicked?.invoke() },
+                    )
+                    BrowseToolbarButton(
+                        icon = Icons.Outlined.CalendarToday,
+                        contentDescription = stringResource(Res.string.view_journal_entry_day),
+                        onClick = onViewByDate,
                     )
                 }
-            },
-        )
-        if (!isLocked && (untaggedCount > 0 || conflictCount > 0 || failingReconcileCheckCount > 0)) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clipToBounds()
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val fraction = 1f - (scrollBehavior?.state?.collapsedFraction ?: 0f)
-                            val height = (placeable.height * fraction).roundToInt()
-                            layout(placeable.width, height) {
-                                placeable.placeRelative(0, height - placeable.height)
-                            }
-                        },
-            ) {
-                DayStatusBadges(
-                    untaggedCount = untaggedCount,
-                    conflictCount = conflictCount,
-                    failingReconcileCheckCount = failingReconcileCheckCount,
-                    onFailingReconcileChecksClick = onFailingReconcileChecksClick,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            } else {
+                JournalEntryToolbarActions(
+                    isConnected = isConnected,
+                    notUploadedCount = notUploadedCount,
+                    showDayActions = showDayActions,
+                    onReconcileClicked = onReconcileClicked,
+                    onSyncClicked = onSyncClicked,
+                    onResetReceiveHelper = onResetReceiveHelper,
+                    onViewByDate = onViewByDate,
+                    onSearchClicked = onSearchClicked,
+                    onSyncDayClicked = onSyncDayClicked,
+                    onSettingsClicked = onSettingsClicked,
                 )
             }
         }
@@ -933,8 +1041,9 @@ private fun BrowseToolbarButton(
     CircleIconButton(
         onClick = onClick,
         enabled = enabled,
-        circleSize = 36.dp,
-        touchTargetSize = 42.dp,
+        circleSize = 32.dp,
+        touchTargetSize = 34.dp,
+        containerColor = Color.Transparent,
     ) {
         Icon(
             imageVector = icon,

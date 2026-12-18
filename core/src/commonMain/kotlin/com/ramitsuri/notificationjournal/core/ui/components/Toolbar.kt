@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import notificationjournal.core.generated.resources.Res
@@ -52,6 +54,26 @@ import notificationjournal.core.generated.resources.upload
 import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+
+@Composable
+fun FloatingToolbarPill(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
 
 @Composable
 fun Toolbar(
@@ -93,15 +115,12 @@ fun JournalToolbarActions(
     onSettingsClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FloatingToolbarPill(modifier = modifier) {
         CircleIconButton(
             onClick = onViewByDate,
-            circleSize = 36.dp,
-            touchTargetSize = 42.dp,
+            circleSize = 32.dp,
+            touchTargetSize = 34.dp,
+            containerColor = Color.Transparent,
         ) {
             Icon(
                 imageVector = Icons.Outlined.CalendarToday,
@@ -121,8 +140,9 @@ fun JournalToolbarActions(
         )
         CircleIconButton(
             onClick = onSearchClicked,
-            circleSize = 36.dp,
-            touchTargetSize = 42.dp,
+            circleSize = 32.dp,
+            touchTargetSize = 34.dp,
+            containerColor = Color.Transparent,
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
@@ -132,8 +152,9 @@ fun JournalToolbarActions(
         }
         CircleIconButton(
             onClick = onSettingsClicked,
-            circleSize = 36.dp,
-            touchTargetSize = 42.dp,
+            circleSize = 32.dp,
+            touchTargetSize = 34.dp,
+            containerColor = Color.Transparent,
         ) {
             Icon(
                 imageVector = Icons.Filled.Settings,
@@ -164,11 +185,7 @@ fun JournalEntryToolbarActions(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FloatingToolbarPill(modifier = modifier) {
         if (notUploadedCount > 0) {
             UploadAllButton(
                 notUploadedCount = notUploadedCount,
@@ -182,8 +199,9 @@ fun JournalEntryToolbarActions(
         Box {
             CircleIconButton(
                 onClick = { showOverflowMenu = true },
-                circleSize = 36.dp,
-                touchTargetSize = 42.dp,
+                circleSize = 32.dp,
+                touchTargetSize = 34.dp,
+                containerColor = Color.Transparent,
             ) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
@@ -275,7 +293,7 @@ private fun UploadAllButton(
     Box(
         modifier =
             Modifier
-                .height(42.dp)
+                .height(34.dp)
                 .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
@@ -286,9 +304,9 @@ private fun UploadAllButton(
         Box(
             modifier =
                 Modifier
-                    .height(36.dp)
+                    .height(30.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -304,7 +322,7 @@ private fun UploadAllButton(
                 Icon(
                     imageVector = vectorResource(Res.drawable.sync_up),
                     contentDescription = stringResource(Res.string.upload),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -318,8 +336,9 @@ private fun ReconnectButton(
 ) {
     CircleIconButton(
         onClick = onClick,
-        circleSize = 36.dp,
-        touchTargetSize = 42.dp,
+        circleSize = 32.dp,
+        touchTargetSize = 34.dp,
+        containerColor = Color.Transparent,
     ) {
         Icon(
             imageVector = if (isConnected) Icons.Outlined.Link else Icons.Outlined.LinkOff,

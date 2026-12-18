@@ -256,6 +256,28 @@ fun dayOfWeek(
         dayOfWeekNames = dayOfWeekNames,
     )
 
+@Composable
+fun monthShort(
+    toFormat: LocalDate,
+    monthNames: List<String> = stringArrayResource(Res.array.month_names_short),
+): String =
+    toFormat
+        .atTime(hour = 0, minute = 0)
+        .format(
+            LocalDateTime.Format {
+                monthName(MonthNames(monthNames))
+            },
+        )
+
+fun dayOfMonthText(toFormat: LocalDate): String =
+    toFormat
+        .atTime(hour = 0, minute = 0)
+        .format(
+            LocalDateTime.Format {
+                day(padding = Padding.NONE)
+            },
+        )
+
 // 4:45pm
 @Composable
 fun hourMinute(

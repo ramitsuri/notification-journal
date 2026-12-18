@@ -19,6 +19,7 @@ import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -110,6 +111,26 @@ class EditJournalEntryViewModelTest : BaseTest() {
 
             val notReconciledDates = repository.getNotReconciledDatesFlow().first().sorted()
             assertEquals(listOf(testDate, nextDate), notReconciledDates)
+        }
+
+    @Test
+    fun `clicking already selected tag deselects it`() =
+        runTest {
+            val entry =
+                JournalEntry(
+                    id = "entry-1",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "Original text",
+                    tag = "Personal",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel("entry-1")
+            viewModel.state.first { it.selectedTag == "Personal" }
+
+            viewModel.tagClicked("Personal")
+            assertNull(viewModel.state.value.selectedTag)
         }
 
     private fun TestScope.createViewModel(entryId: String): EditJournalEntryViewModel {

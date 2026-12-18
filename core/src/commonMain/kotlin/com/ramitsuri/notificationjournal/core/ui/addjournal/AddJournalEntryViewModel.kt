@@ -96,7 +96,7 @@ class AddJournalEntryViewModel
 
         fun tagClicked(
             tag: String,
-            clearExisting: Boolean = false,
+            clearExisting: Boolean = true,
         ) {
             _state.update {
                 if (it.selectedTag == tag && clearExisting) {

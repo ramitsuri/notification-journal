@@ -13,27 +13,32 @@ import kotlin.math.abs
 @Immutable
 data class TagPalette(
     val containerBg: Color,
+    val containerNested: Color,
+    val selectedBg: Color,
     val iconBg: Color,
+    val dock: Color,
     val fgColor: Color,
+    val accent: Color,
+    val onAccent: Color,
 )
 
 val TAG_BASE_HUES =
     listOf(
-        16f,
-        338f,
-        158f,
-        28f,
-        245f,
-        44f,
-        62f,
-        300f,
-        52f,
-        128f,
-        200f,
-        274f,
+        222f,
+        342f,
+        150f,
+        30f,
+        246f,
         102f,
-        36f,
-        218f,
+        54f,
+        294f,
+        78f,
+        126f,
+        198f,
+        270f,
+        174f,
+        6f,
+        318f,
     )
 
 fun extractHue(color: Color): Float {
@@ -62,6 +67,28 @@ fun extractLightness(color: Color): Float {
     val max = maxOf(r, maxOf(g, b))
     val min = minOf(r, minOf(g, b))
     return (max + min) / 2f
+}
+
+fun deriveNestedContainerColor(
+    container: Color,
+    isDark: Boolean,
+): Color {
+    val r = container.red
+    val g = container.green
+    val b = container.blue
+    val max = maxOf(r, maxOf(g, b))
+    val min = minOf(r, minOf(g, b))
+    val delta = max - min
+    val l = (max + min) / 2f
+    val s =
+        if (delta < 0.00001f) {
+            0f
+        } else {
+            delta / (1f - abs(2f * l - 1f))
+        }
+    val h = extractHue(container)
+    val steppedL = if (isDark) (l - 0.07f).coerceAtLeast(0.08f) else (l + 0.07f).coerceAtMost(0.97f)
+    return colorFromHsl(h, s, steppedL, container.alpha)
 }
 
 fun colorFromHsl(
@@ -97,52 +124,39 @@ fun colorFromHsl(
     )
 }
 
-fun resolveTagPalette(
-    tagValue: String,
-    orderedTags: List<Tag>,
-    seedPrimaryColor: Color,
-    isDarkMode: Boolean,
-    secondaryContainer: Color,
-    onSecondaryContainer: Color,
-    surfaceContainerHighest: Color,
-    onSurface: Color,
-): TagPalette {
-    if (Tag.isNoTag(tagValue)) {
-        return TagPalette(
-            containerBg = secondaryContainer,
-            iconBg = secondaryContainer,
-            fgColor = onSecondaryContainer,
-        )
-    }
+fun neutralEditorPalette(colorScheme: ColorScheme): TagPalette =
+    TagPalette(
+        containerBg = colorScheme.surface,
+        containerNested = colorScheme.surfaceContainerHigh,
+        selectedBg = colorScheme.surfaceContainerHighest,
+        iconBg = colorScheme.surfaceContainerHigh,
+        dock = colorScheme.surfaceContainerLow,
+        fgColor = colorScheme.onSurface,
+        accent = colorScheme.primary,
+        onAccent = colorScheme.onPrimary,
+    )
 
-    val index = orderedTags.indexOfFirst { it.value == tagValue }
-    if (index < 0) {
-        return TagPalette(
-            containerBg = surfaceContainerHighest,
-            iconBg = surfaceContainerHighest,
-            fgColor = onSurface,
-        )
-    }
-
-    val baseHue = TAG_BASE_HUES[index % 15]
-    val seedHue = extractHue(seedPrimaryColor)
-    val diff = ((seedHue - baseHue + 540f) % 360f) - 180f
-    val h = (baseHue + diff * 0.28f + 360f) % 360f
-
-    return if (isDarkMode) {
-        TagPalette(
-            containerBg = colorFromHsl(h, 0.36f, 0.22f),
-            iconBg = colorFromHsl(h, 0.55f, 0.30f),
-            fgColor = colorFromHsl(h, 0.82f, 0.86f),
-        )
-    } else {
-        TagPalette(
-            containerBg = colorFromHsl(h, 0.60f, 0.88f),
-            iconBg = colorFromHsl(h, 0.58f, 0.78f),
-            fgColor = colorFromHsl(h, 0.65f, 0.20f),
-        )
-    }
-}
+fun TagPalette.toColorScheme(base: ColorScheme): ColorScheme =
+    base.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = selectedBg,
+        onPrimaryContainer = fgColor,
+        secondaryContainer = containerNested,
+        onSecondaryContainer = fgColor,
+        tertiaryContainer = selectedBg,
+        onTertiaryContainer = fgColor,
+        surface = containerBg,
+        surfaceContainerLowest = containerNested,
+        surfaceContainerLow = containerBg,
+        surfaceContainer = containerNested,
+        surfaceContainerHigh = containerBg,
+        surfaceContainerHighest = selectedBg,
+        onSurface = fgColor,
+        onSurfaceVariant = fgColor.copy(alpha = 0.78f),
+        outline = accent,
+        outlineVariant = fgColor.copy(alpha = 0.25f),
+    )
 
 fun resolveTagPalette(
     tagValue: String,
@@ -150,17 +164,67 @@ fun resolveTagPalette(
     seedPrimaryColor: Color,
     isDarkMode: Boolean,
     colorScheme: ColorScheme,
-): TagPalette =
-    resolveTagPalette(
-        tagValue = tagValue,
-        orderedTags = orderedTags,
-        seedPrimaryColor = seedPrimaryColor,
-        isDarkMode = isDarkMode,
-        secondaryContainer = colorScheme.secondaryContainer,
-        onSecondaryContainer = colorScheme.onSecondaryContainer,
-        surfaceContainerHighest = colorScheme.surfaceContainerHighest,
-        onSurface = colorScheme.onSurface,
-    )
+): TagPalette {
+    if (Tag.isNoTag(tagValue)) {
+        return TagPalette(
+            containerBg = colorScheme.secondaryContainer,
+            containerNested = colorScheme.secondaryContainer,
+            selectedBg = colorScheme.secondaryContainer,
+            iconBg = colorScheme.secondaryContainer,
+            dock = colorScheme.surfaceContainerLow,
+            fgColor = colorScheme.onSecondaryContainer,
+            accent = colorScheme.primary,
+            onAccent = colorScheme.onPrimary,
+        )
+    }
+
+    val index = orderedTags.indexOfFirst { it.value == tagValue }
+    if (index < 0) {
+        return TagPalette(
+            containerBg = colorScheme.surfaceContainerHighest,
+            containerNested = colorScheme.surfaceContainerHigh,
+            selectedBg = colorScheme.surfaceContainerHighest,
+            iconBg = colorScheme.surfaceContainerHighest,
+            dock = colorScheme.surfaceContainerLow,
+            fgColor = colorScheme.onSurface,
+            accent = colorScheme.primary,
+            onAccent = colorScheme.onPrimary,
+        )
+    }
+
+    val modIndex = index % TAG_BASE_HUES.size
+    val baseHue = TAG_BASE_HUES[modIndex]
+    val seedHue = extractHue(seedPrimaryColor)
+    val diff = ((seedHue - baseHue + 540f) % 360f) - 180f
+    val h = (baseHue + diff * 0.10f + 360f) % 360f
+
+    val satBoost = if (modIndex % 2 == 1) 0.08f else 0f
+    val lightStep = if (modIndex % 2 == 1) 0.02f else 0f
+
+    return if (isDarkMode) {
+        TagPalette(
+            containerBg = colorFromHsl(h, 0.38f + satBoost, 0.21f + lightStep),
+            containerNested = colorFromHsl(h, 0.48f, 0.29f),
+            selectedBg = colorFromHsl(h, 0.56f, 0.32f),
+            iconBg = colorFromHsl(h, 0.56f + satBoost, 0.29f + lightStep),
+            dock = colorFromHsl(h, 0.32f, 0.14f),
+            fgColor = colorFromHsl(h, 0.84f, 0.87f),
+            accent = colorFromHsl(h, 0.82f, 0.78f),
+            onAccent = colorFromHsl(h, 0.65f, 0.14f),
+        )
+    } else {
+        TagPalette(
+            containerBg = colorFromHsl(h, 0.62f + satBoost, 0.88f - lightStep),
+            containerNested = colorFromHsl(h, 0.70f, 0.94f),
+            selectedBg = colorFromHsl(h, 0.72f, 0.83f),
+            iconBg = colorFromHsl(h, 0.60f + satBoost, 0.78f - lightStep),
+            dock = colorFromHsl(h, 0.45f, 0.81f),
+            fgColor = colorFromHsl(h, 0.68f, 0.20f),
+            accent = colorFromHsl(h, 0.64f, 0.38f),
+            onAccent = Color(0xFFFFF7F7),
+        )
+    }
+}
 
 @Composable
 fun rememberTagPalette(

@@ -6,20 +6,24 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -56,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -72,17 +77,20 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
+import com.ramitsuri.notificationjournal.core.ui.nav.LocalIsListDetailScene
+import com.ramitsuri.notificationjournal.core.ui.theme.deriveNestedContainerColor
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
+import com.ramitsuri.notificationjournal.core.utils.dayOfMonthText
 import com.ramitsuri.notificationjournal.core.utils.dayOfWeek
-import com.ramitsuri.notificationjournal.core.utils.monthDateYear
+import com.ramitsuri.notificationjournal.core.utils.isDarkMode
+import com.ramitsuri.notificationjournal.core.utils.monthShort
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.app_name
 import notificationjournal.core.generated.resources.cancel
-import notificationjournal.core.generated.resources.entries_count
 import notificationjournal.core.generated.resources.entry_days_empty
 import notificationjournal.core.generated.resources.not_verified
 import notificationjournal.core.generated.resources.proceed
@@ -93,7 +101,6 @@ import notificationjournal.core.generated.resources.reconcile_all_upload_on_succ
 import notificationjournal.core.generated.resources.today
 import notificationjournal.core.generated.resources.verify_all
 import notificationjournal.core.generated.resources.verifying
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
@@ -295,10 +302,10 @@ private fun List(
                 PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 72.dp + statusBarPadding,
+                    top = 76.dp + statusBarPadding,
                     bottom = 112.dp + navigationBarPadding,
                 ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items(
@@ -309,6 +316,7 @@ private fun List(
                     dateWithCount = dateWithCount,
                     isSelected = dateWithCount.date == selectedDate,
                     isToday = dateWithCount.date == todayDate,
+                    showYear = todayDate != null && dateWithCount.date.year != todayDate.year,
                     onClick = { onClick(dateWithCount.date) },
                 )
             }
@@ -321,20 +329,44 @@ private fun DateWithCountItem(
     dateWithCount: DateWithCount,
     isSelected: Boolean,
     isToday: Boolean,
+    showYear: Boolean,
     onClick: () -> Unit,
 ) {
-    val containerBg =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+    val isListDetail = LocalIsListDetailScene.current
+    val isDark = isDarkMode()
+    val needsAttention =
+        dateWithCount.verification !is DateWithCount.Verification.Verified &&
+            (dateWithCount.untaggedCount > 0 || dateWithCount.conflictCount > 0)
+
+    val usePrimaryHero = if (isListDetail) isSelected else isToday
+    val useSecondaryHero = !usePrimaryHero && needsAttention
+    val isHero = usePrimaryHero || useSecondaryHero
+
+    val containerBg: Color
+    val contentColor: Color
+    val nestedBg: Color
+    when {
+        usePrimaryHero -> {
+            containerBg = MaterialTheme.colorScheme.primaryContainer
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            nestedBg = deriveNestedContainerColor(containerBg, isDark)
         }
-    val contentColor =
-        if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
+
+        useSecondaryHero -> {
+            containerBg = MaterialTheme.colorScheme.secondaryContainer
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            nestedBg = deriveNestedContainerColor(containerBg, isDark)
         }
+
+        else -> {
+            containerBg = MaterialTheme.colorScheme.surfaceContainerLow
+            contentColor = MaterialTheme.colorScheme.onSurface
+            nestedBg = MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    }
+
+    val monthText = monthShort(toFormat = dateWithCount.date).uppercase()
+    val dayText = dayOfMonthText(toFormat = dateWithCount.date)
 
     Row(
         modifier =
@@ -343,149 +375,216 @@ private fun DateWithCountItem(
                 .clip(RoundedCornerShape(28.dp))
                 .background(containerBg)
                 .clickable(onClick = onClick)
-                .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(if (isHero) 20.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Row(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (isHero) {
+                Column(
+                    modifier = Modifier.widthIn(min = 52.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = monthText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor.copy(alpha = 0.8f),
+                    )
+                    Text(
+                        text = dayText,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = contentColor,
+                    )
+                    if (showYear) {
+                        Text(
+                            text = dateWithCount.date.year.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentColor.copy(alpha = 0.75f),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(nestedBg)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = monthText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = dayText,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (showYear) {
+                        Text(
+                            text = dateWithCount.date.year.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isHero) 8.dp else 4.dp),
             ) {
-                Text(
-                    text = monthDateYear(toFormat = dateWithCount.date),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = contentColor,
-                )
-                if (isToday) {
-                    val todayBg =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        }
-                    val todayContent =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = dayOfWeek(toFormat = dateWithCount.date),
+                        style =
+                            if (isHero) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                        color = contentColor,
+                    )
                     Surface(
-                        color = todayBg,
-                        contentColor = todayContent,
+                        color = nestedBg,
+                        contentColor = if (isHero) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         shape = CircleShape,
                     ) {
-                        Row(
+                        Text(
+                            text = dateWithCount.entriesCount.toString(),
+                            style = MaterialTheme.typography.monoMd,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val chipContentColor =
+                        if (isHero) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+                    TooltipContainer(label = dateWithCount.verification.label()) {
+                        Surface(
+                            color = nestedBg,
+                            contentColor = chipContentColor,
+                            shape = CircleShape,
+                            modifier = Modifier.height(24.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Today,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = stringResource(Res.string.today),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                dateWithCount.verification.Icon(
+                                    defaultTint = chipContentColor,
+                                )
+                            }
+                        }
+                    }
+
+                    if (isListDetail && isToday && !isSelected) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.height(24.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Today,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(Res.string.today),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+
+                    if (dateWithCount.untaggedCount > 0) {
+                        Surface(
+                            color = nestedBg,
+                            contentColor = chipContentColor,
+                            shape = CircleShape,
+                            modifier = Modifier.height(24.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Default.LabelOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = dateWithCount.untaggedCount.toString(),
+                                    style = MaterialTheme.typography.monoMd,
+                                )
+                            }
+                        }
+                    }
+
+                    if (dateWithCount.conflictCount > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.height(24.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Error,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = dateWithCount.conflictCount.toString(),
+                                    style = MaterialTheme.typography.monoMd,
+                                )
+                            }
                         }
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TooltipContainer(label = dateWithCount.verification.label()) {
-                    dateWithCount.verification.Icon()
-                }
-                val secondaryColor =
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                val dayOfWeekText = dayOfWeek(toFormat = dateWithCount.date)
-                val entriesText =
-                    pluralStringResource(
-                        Res.plurals.entries_count,
-                        dateWithCount.entriesCount,
-                        dateWithCount.entriesCount,
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint =
+                if (isHero) {
+                    contentColor.copy(
+                        alpha = 0.6f,
                     )
-                Text(
-                    text = "$dayOfWeekText · $entriesText",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = secondaryColor,
-                )
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (dateWithCount.untaggedCount > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    shape = CircleShape,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Default.LabelOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = dateWithCount.untaggedCount.toString(),
-                            style = MaterialTheme.typography.monoMd,
-                        )
-                    }
-                }
-            }
-            if (dateWithCount.conflictCount > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = CircleShape,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Error,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = dateWithCount.conflictCount.toString(),
-                            style = MaterialTheme.typography.monoMd,
-                        )
-                    }
-                }
-            }
-            val chevronColor =
-                if (isToday) {
-                    MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = chevronColor,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                },
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -525,11 +624,11 @@ private fun DateWithCount.Verification.label(): String =
     }
 
 @Composable
-private fun DateWithCount.Verification.Icon() {
+private fun DateWithCount.Verification.Icon(defaultTint: Color) {
     val (icon, tint) =
         when (this) {
             is DateWithCount.Verification.InProgress -> {
-                Icons.Default.Pending to MaterialTheme.colorScheme.onSurfaceVariant
+                Icons.Default.Pending to defaultTint
             }
 
             is DateWithCount.Verification.NotVerified -> {
@@ -544,7 +643,7 @@ private fun DateWithCount.Verification.Icon() {
         imageVector = icon,
         contentDescription = null,
         tint = tint,
-        modifier = Modifier.size(16.dp),
+        modifier = Modifier.size(14.dp),
     )
 }
 
@@ -577,7 +676,7 @@ private fun Toolbar(
     ) {
         Text(
             text = stringResource(Res.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.displayLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (showToolbarActions) {
@@ -621,18 +720,32 @@ private fun BottomBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val verifyEnabled = !isVerifying && canVerify
+            val verifyShape =
+                RoundedCornerShape(
+                    topStart = 50.dp,
+                    bottomStart = 50.dp,
+                    topEnd = 8.dp,
+                    bottomEnd = 8.dp,
+                )
+            val reconcileShape =
+                RoundedCornerShape(
+                    topStart = 8.dp,
+                    bottomStart = 8.dp,
+                    topEnd = 50.dp,
+                    bottomEnd = 50.dp,
+                )
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = verifyShape,
                 modifier =
                     Modifier
                         .alpha(if (verifyEnabled) 1f else 0.38f)
-                        .clip(CircleShape)
+                        .clip(verifyShape)
                         .clickable(
                             enabled = verifyEnabled,
                             role = Role.Button,
@@ -645,16 +758,16 @@ private fun BottomBar(
                             if (isVerifying) Res.string.verifying else Res.string.verify_all,
                         ),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = reconcileShape,
                 modifier =
                     Modifier
-                        .clip(CircleShape)
+                        .clip(reconcileShape)
                         .clickable(
                             role = Role.Button,
                             onClick = onReconcileAllRequested,
@@ -663,7 +776,7 @@ private fun BottomBar(
                 Text(
                     text = stringResource(Res.string.reconcile_all),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
         }

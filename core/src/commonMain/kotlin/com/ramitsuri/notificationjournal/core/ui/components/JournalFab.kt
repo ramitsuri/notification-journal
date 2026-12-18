@@ -45,8 +45,8 @@ fun JournalFab(
     onAssistantClick: (() -> Unit)? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
-    val containerColor = MaterialTheme.colorScheme.primaryContainer
-    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val containerColor = MaterialTheme.colorScheme.primary
+    val contentColor = MaterialTheme.colorScheme.onPrimary
     val shape = MaterialTheme.shapes.large
 
     if (isLocked) {

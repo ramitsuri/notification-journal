@@ -10,9 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,13 +22,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -43,10 +42,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -58,6 +60,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,8 +76,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -98,6 +101,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,7 +116,11 @@ import com.ramitsuri.notificationjournal.core.spellcheck.findActiveMisspelledWor
 import com.ramitsuri.notificationjournal.core.spellcheck.findMisspelledWordMatches
 import com.ramitsuri.notificationjournal.core.spellcheck.findTappedMisspelledWord
 import com.ramitsuri.notificationjournal.core.ui.theme.Motion
+import com.ramitsuri.notificationjournal.core.ui.theme.TagPalette
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
+import com.ramitsuri.notificationjournal.core.ui.theme.neutralEditorPalette
+import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
+import com.ramitsuri.notificationjournal.core.ui.theme.toColorScheme
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import kotlinx.datetime.LocalDate
@@ -130,7 +138,6 @@ import notificationjournal.core.generated.resources.now
 import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.pm
 import notificationjournal.core.generated.resources.reset
-import notificationjournal.core.generated.resources.tags
 import notificationjournal.core.generated.resources.unsaved_warning_message
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
@@ -196,12 +203,27 @@ fun AddEditEntryDialog(
         },
     )
 
+    val isTagSelected = selectedTag != null && !Tag.isNoTag(selectedTag)
+    val targetPalette =
+        if (isTagSelected) {
+            rememberTagPalette(tagValue = selectedTag!!, orderedTags = tags)
+        } else {
+            neutralEditorPalette(MaterialTheme.colorScheme)
+        }
+    val editorBg by animateColorAsState(targetPalette.containerBg, Motion.stateChange())
+    val editorNested by animateColorAsState(targetPalette.containerNested, Motion.stateChange())
+    val editorDock by animateColorAsState(targetPalette.dock, Motion.stateChange())
+    val editorFg by animateColorAsState(targetPalette.fgColor, Motion.stateChange())
+    val editorAccent by animateColorAsState(targetPalette.accent, Motion.stateChange())
+    val editorOnAccent by animateColorAsState(targetPalette.onAccent, Motion.stateChange())
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = editorBg,
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(editorBg)
                 .statusBarsPadding()
                 .imePadding()
                 .navigationBarsPadding()
@@ -549,10 +571,12 @@ fun AddEditEntryDialog(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(editorBg),
         ) {
             Header(
                 dateTime = dateTime,
+                containerNested = editorNested,
+                fgColor = editorFg,
                 onBackClick = onCancelWithWarning,
                 onDateClick = { showDate = true },
                 onTimeClick = { showTime = true },
@@ -569,6 +593,10 @@ fun AddEditEntryDialog(
                 showTagsKeyboardShortcutHint = showTagsKeyboardShortcutHints,
                 showTemplatesKeyboardShortcutHint = showTemplatesKeyboardShortcutHints,
                 suggestions = suggestions,
+                containerNested = editorNested,
+                dockColor = editorDock,
+                fgColor = editorFg,
+                accentColor = editorAccent,
                 onSuggestionClicked = onSuggestionClicked,
                 onTagClicked = onTagClicked,
                 onTemplateClicked = onTemplateClickedWithWarning,
@@ -578,14 +606,21 @@ fun AddEditEntryDialog(
 
             BottomActionButtons(
                 showAddAnother = showAddAnother,
+                editorBg = editorBg,
+                containerNested = editorNested,
+                fgColor = editorFg,
+                accentColor = editorAccent,
+                onAccentColor = editorOnAccent,
                 onSave = onSave,
                 onAddAnother = onAddAnother,
             )
         }
 
+        val dialogPalette = if (isTagSelected) targetPalette else null
         if (showDate) {
             Date(
                 selectedDate = dateTime.date,
+                palette = dialogPalette,
                 onDismiss = { showDate = false },
                 onResetDate = onResetDate,
                 onResetDateToToday = onResetDateToToday,
@@ -599,6 +634,7 @@ fun AddEditEntryDialog(
         if (showTime) {
             Time(
                 selectedTime = dateTime.time,
+                palette = dialogPalette,
                 onTimeSelected = onTimeSelected,
                 onDismiss = { showTime = false },
                 onResetTime = onResetTime,
@@ -633,6 +669,8 @@ fun AddEditEntryDialog(
 @Composable
 private fun Header(
     dateTime: LocalDateTime,
+    containerNested: Color,
+    fgColor: Color,
     onBackClick: () -> Unit,
     onDateClick: () -> Unit,
     onTimeClick: () -> Unit,
@@ -642,12 +680,15 @@ private fun Header(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
             onClick = onBackClick,
+            circleSize = 44.dp,
+            touchTargetSize = 44.dp,
+            containerColor = containerNested,
+            contentColor = fgColor,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -662,30 +703,38 @@ private fun Header(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            Row(
                 modifier =
                     Modifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onDateClick)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
+                        .background(containerNested)
+                        .clickable(role = Role.Button, onClick = onDateClick)
+                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = dayMonthDate(toFormat = dateTime.date),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = fgColor,
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
 
-            Box(
+            Row(
                 modifier =
                     Modifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable(onClick = onTimeClick)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
+                        .background(containerNested)
+                        .clickable(role = Role.Button, onClick = onTimeClick)
+                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text =
@@ -695,7 +744,13 @@ private fun Header(
                             pmString = stringResource(Res.string.pm),
                         ),
                     style = MaterialTheme.typography.monoMd,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = fgColor,
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -745,6 +800,10 @@ private fun Content(
     showTagsKeyboardShortcutHint: Boolean,
     showTemplatesKeyboardShortcutHint: Boolean,
     suggestions: List<String>,
+    containerNested: Color,
+    dockColor: Color,
+    fgColor: Color,
+    accentColor: Color,
     onSuggestionClicked: (String?) -> Unit,
     onTagClicked: (String) -> Unit,
     onTemplateClicked: (JournalEntryTemplate) -> Unit,
@@ -755,104 +814,123 @@ private fun Content(
     val textFieldFocusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 20.dp),
+    LaunchedEffect(Unit) {
+        if (keyboard != null) {
+            textFieldFocusRequester.requestFocus()
+            keyboard.show()
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
     ) {
-        LaunchedEffect(Unit) {
-            if (keyboard != null) {
-                textFieldFocusRequester.requestFocus()
-                keyboard.show()
+        val maxComposerHeight = (maxHeight * 0.60f).coerceAtLeast(120.dp)
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextField(
+                    textState = textState,
+                    fontSize = fontSize,
+                    maxHeight = maxComposerHeight,
+                    containerNested = containerNested,
+                    fgColor = fgColor,
+                    accentColor = accentColor,
+                    textFieldFocusRequester = textFieldFocusRequester,
+                    textCorrections = textCorrections,
+                    suggestions = suggestions,
+                    onSuggestionClicked = onSuggestionClicked,
+                    onCorrectionAccepted = onCorrectionAccepted,
+                    onAddDictionaryWord = onAddDictionaryWord,
+                )
+
+                if (templates.isNotEmpty()) {
+                    Templates(
+                        templates = templates,
+                        containerNested = containerNested,
+                        fgColor = fgColor,
+                        showKeyboardShortcutHint = showTemplatesKeyboardShortcutHint,
+                        onTemplateClicked = {
+                            onTemplateClicked(it)
+                            textFieldFocusRequester.requestFocus()
+                        },
+                        modifier =
+                            Modifier.onKeyEvent {
+                                when {
+                                    it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
+                                        focusManager.moveFocus(FocusDirection.Up)
+                                        true
+                                    }
+
+                                    it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Down)
+                                        true
+                                    }
+
+                                    it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Previous)
+                                        true
+                                    }
+
+                                    it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Next)
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            },
+                    )
+                }
             }
-        }
 
-        TextField(
-            textState = textState,
-            fontSize = fontSize,
-            textFieldFocusRequester = textFieldFocusRequester,
-            textCorrections = textCorrections,
-            suggestions = suggestions,
-            onSuggestionClicked = onSuggestionClicked,
-            onCorrectionAccepted = onCorrectionAccepted,
-            onAddDictionaryWord = onAddDictionaryWord,
-        )
+            if (tags.isNotEmpty()) {
+                Tags(
+                    tags = tags,
+                    selectedTag = selectedTag,
+                    dockColor = dockColor,
+                    onTagClicked = onTagClicked,
+                    showKeyboardShortcutHint = showTagsKeyboardShortcutHint,
+                    modifier =
+                        Modifier
+                            .padding(top = 12.dp)
+                            .onKeyEvent {
+                                when {
+                                    it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
+                                        focusManager.moveFocus(FocusDirection.Up)
+                                        true
+                                    }
 
-        if (templates.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Templates(
-                templates = templates,
-                showKeyboardShortcutHint = showTemplatesKeyboardShortcutHint,
-                onTemplateClicked = {
-                    onTemplateClicked(it)
-                    textFieldFocusRequester.requestFocus()
-                },
-                modifier =
-                    Modifier.onKeyEvent {
-                        when {
-                            it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
-                                focusManager.moveFocus(FocusDirection.Up)
-                                true
-                            }
+                                    it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Down)
+                                        true
+                                    }
 
-                            it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Down)
-                                true
-                            }
+                                    it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Previous)
+                                        true
+                                    }
 
-                            it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Previous)
-                                true
-                            }
+                                    it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
+                                        focusManager.moveFocus(FocusDirection.Next)
+                                        true
+                                    }
 
-                            it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Next)
-                                true
-                            }
-
-                            else -> false
-                        }
-                    },
-            )
-        }
-
-        if (tags.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Tags(
-                tags = tags,
-                selectedTag = selectedTag,
-                onTagClicked = onTagClicked,
-                showKeyboardShortcutHint = showTagsKeyboardShortcutHint,
-                modifier =
-                    Modifier.onKeyEvent {
-                        when {
-                            it.key == Key.Tab && it.type == KeyEventType.KeyDown && it.isShiftPressed -> {
-                                focusManager.moveFocus(FocusDirection.Up)
-                                true
-                            }
-
-                            it.key == Key.Tab && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Down)
-                                true
-                            }
-
-                            it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Previous)
-                                true
-                            }
-
-                            it.key == Key.DirectionRight && it.type == KeyEventType.KeyDown -> {
-                                focusManager.moveFocus(FocusDirection.Next)
-                                true
-                            }
-
-                            else -> false
-                        }
-                    },
-            )
+                                    else -> false
+                                }
+                            },
+                )
+            }
         }
     }
 }
@@ -860,52 +938,94 @@ private fun Content(
 @Composable
 private fun BottomActionButtons(
     showAddAnother: Boolean,
+    editorBg: Color,
+    containerNested: Color,
+    fgColor: Color,
+    accentColor: Color,
+    onAccentColor: Color,
     onSave: () -> Unit,
     onAddAnother: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val addAnotherShape =
+        RoundedCornerShape(
+            topStart = 50.dp,
+            bottomStart = 50.dp,
+            topEnd = 8.dp,
+            bottomEnd = 8.dp,
+        )
+    val saveShape =
+        if (showAddAnother) {
+            RoundedCornerShape(
+                topStart = 8.dp,
+                bottomStart = 8.dp,
+                topEnd = 50.dp,
+                bottomEnd = 50.dp,
+            )
+        } else {
+            CircleShape
+        }
+
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .background(editorBg)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (showAddAnother) {
-            Box(
+            Row(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clip(addAnotherShape)
+                        .background(containerNested)
                         .clickable(role = Role.Button, onClick = onAddAnother)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(20.dp),
+                )
                 Text(
                     text = stringResource(Res.string.add_entry_save_and_add_another),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = fgColor,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Box(
+        Row(
             modifier =
                 Modifier
                     .weight(1f)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .clip(saveShape)
+                    .background(accentColor)
                     .clickable(role = Role.Button, onClick = onSave)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center,
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = onAccentColor,
+                modifier = Modifier.size(20.dp),
+            )
             Text(
                 text = stringResource(Res.string.add_entry_save),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = onAccentColor,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -914,6 +1034,10 @@ private fun BottomActionButtons(
 @Composable
 private fun TextField(
     fontSize: TextUnit,
+    maxHeight: Dp,
+    containerNested: Color,
+    fgColor: Color,
+    accentColor: Color,
     textState: TextFieldState,
     textFieldFocusRequester: FocusRequester,
     textCorrections: Map<String, List<String>>,
@@ -922,7 +1046,6 @@ private fun TextField(
     onCorrectionAccepted: (String, String) -> Unit,
     onAddDictionaryWord: (String) -> Unit,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
     val textScrollState = rememberScrollState()
     var textLayoutResult by remember(textState) { mutableStateOf<TextLayoutResult?>(null) }
     val incorrectWordMatches =
@@ -969,26 +1092,7 @@ private fun TextField(
         displayedCorrections = textCorrections[activeMatch?.word].orEmpty()
     }
 
-    val containerShape = RoundedCornerShape(24.dp)
-    val containerColor by animateColorAsState(
-        targetValue =
-            if (isFocused) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-        animationSpec = Motion.stateChange(),
-    )
-    val borderColor by animateColorAsState(
-        targetValue =
-            if (isFocused) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            },
-        animationSpec = Motion.stateChange(),
-    )
-    val borderWidth = if (isFocused) 1.5.dp else 1.dp
+    val containerShape = RoundedCornerShape(28.dp)
 
     val errorTextColor = MaterialTheme.colorScheme.error
     val errorBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
@@ -996,7 +1100,7 @@ private fun TextField(
     val activeErrorBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
     val textStyle =
         MaterialTheme.typography.bodyLarge
-            .copy(color = MaterialTheme.colorScheme.onSurface, fontSize = fontSize)
+            .copy(color = fgColor, fontSize = fontSize)
 
     ExposedDropdownMenuBox(
         expanded = suggestions.isNotEmpty(),
@@ -1007,10 +1111,10 @@ private fun TextField(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(max = maxHeight)
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, true)
                     .clip(containerShape)
-                    .background(containerColor)
-                    .border(width = borderWidth, color = borderColor, shape = containerShape),
+                    .background(containerNested),
         ) {
             BasicTextField(
                 state = textState,
@@ -1042,20 +1146,20 @@ private fun TextField(
                         capitalization = KeyboardCapitalization.Sentences,
                     ),
                 textStyle = textStyle,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
+                cursorBrush = SolidColor(accentColor),
+                lineLimits = TextFieldLineLimits.MultiLine(),
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester = textFieldFocusRequester)
-                        .onFocusChanged { isFocused = it.isFocused },
+                        .weight(1f, fill = false)
+                        .focusRequester(focusRequester = textFieldFocusRequester),
                 decorator = { innerTextField ->
                     Box(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 16.dp)
-                                .defaultMinSize(minHeight = 68.dp)
+                                .padding(16.dp)
+                                .defaultMinSize(minHeight = 84.dp)
                                 .pointerInput(textState, horizontalSlopPx) {
                                     val touchSlop = viewConfiguration.touchSlop
                                     awaitPointerEventScope {
@@ -1107,7 +1211,7 @@ private fun TextField(
                                 text = stringResource(Res.string.entry_text_placeholder),
                                 style =
                                     textStyle.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        color = fgColor.copy(alpha = 0.55f),
                                     ),
                             )
                         }
@@ -1245,56 +1349,95 @@ private fun InlineSpellCorrectionsBar(
 @Composable
 private fun Time(
     selectedTime: LocalTime,
+    palette: TagPalette?,
     onTimeSelected: (LocalTime) -> Unit,
     onResetTime: () -> Unit,
     onResetTimeToNow: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(28.dp)) {
-            val state =
-                rememberTimePickerState(
-                    initialHour = selectedTime.hour,
-                    initialMinute = selectedTime.minute,
-                    is24Hour = false,
-                )
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    val activeColorScheme =
+        if (palette != null) {
+            palette.toColorScheme(MaterialTheme.colorScheme)
+        } else {
+            MaterialTheme.colorScheme
+        }
+    MaterialTheme(colorScheme = activeColorScheme) {
+        Dialog(onDismissRequest = onDismiss) {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = palette?.containerBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = palette?.fgColor ?: MaterialTheme.colorScheme.onSurface,
+                    ),
             ) {
-                TimePicker(state)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                val state =
+                    rememberTimePickerState(
+                        initialHour = selectedTime.hour,
+                        initialMinute = selectedTime.minute,
+                        is24Hour = false,
+                    )
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    onResetTimeToNow?.let {
+                    TimePicker(
+                        state = state,
+                        colors =
+                            if (palette != null) {
+                                TimePickerDefaults.colors(
+                                    clockDialColor = palette.containerNested,
+                                    clockDialSelectedContentColor = palette.onAccent,
+                                    clockDialContentColor = palette.fgColor,
+                                    selectorColor = palette.accent,
+                                    containerColor = palette.containerBg,
+                                    periodSelectorBorderColor = palette.fgColor.copy(alpha = 0.25f),
+                                    periodSelectorSelectedContainerColor = palette.accent,
+                                    periodSelectorContainerColor = palette.containerNested,
+                                    periodSelectorSelectedContentColor = palette.onAccent,
+                                    periodSelectorContentColor = palette.fgColor,
+                                    timeSelectorSelectedContainerColor = palette.selectedBg,
+                                    timeSelectorContainerColor = palette.containerNested,
+                                    timeSelectorSelectedContentColor = palette.fgColor,
+                                    timeSelectorContentColor = palette.fgColor,
+                                )
+                            } else {
+                                TimePickerDefaults.colors()
+                            },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        onResetTimeToNow?.let {
+                            TextButton(
+                                onClick = {
+                                    onResetTimeToNow()
+                                    onDismiss()
+                                },
+                            ) {
+                                Text(stringResource(Res.string.now))
+                            }
+                        }
                         TextButton(
                             onClick = {
-                                onResetTimeToNow()
+                                onResetTime()
                                 onDismiss()
                             },
                         ) {
-                            Text(stringResource(Res.string.now))
+                            Text(stringResource(Res.string.reset))
                         }
-                    }
-                    TextButton(
-                        onClick = {
-                            onResetTime()
-                            onDismiss()
-                        },
-                    ) {
-                        Text(stringResource(Res.string.reset))
-                    }
-                    TextButton(
-                        onClick = {
-                            onTimeSelected(LocalTime(state.hour, state.minute))
-                            onDismiss()
-                        },
-                    ) {
-                        Text(stringResource(Res.string.ok))
+                        TextButton(
+                            onClick = {
+                                onTimeSelected(LocalTime(state.hour, state.minute))
+                                onDismiss()
+                            },
+                        ) {
+                            Text(stringResource(Res.string.ok))
+                        }
                     }
                 }
             }
@@ -1306,51 +1449,92 @@ private fun Time(
 private fun Tags(
     tags: List<Tag>,
     selectedTag: String?,
+    dockColor: Color,
     showKeyboardShortcutHint: Boolean,
     onTagClicked: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val additionalKeys = listOf("U", "I", "O", "P")
-    Column(modifier = modifier) {
-        Text(
-            text = stringResource(Res.string.tags),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            tags.forEachIndexed { index, tag ->
-                Box {
-                    TagChip(
-                        tagValue = tag.value,
-                        selected = tag.value == selectedTag,
-                        onClick = { onTagClicked(tag.value) },
-                        orderedTags = tags,
-                        horizontalPadding = 16.dp,
-                        verticalPadding = 8.dp,
-                        iconSize = 18.dp,
-                        iconSpacing = 8.dp,
-                        textStyle = MaterialTheme.typography.labelLarge,
-                    )
+    val rows = remember(tags) { tags.chunked(2) }
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(dockColor)
+                .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rows.forEachIndexed { rowIndex, rowTags ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowTags.forEachIndexed { colIndex, tag ->
+                    val index = rowIndex * 2 + colIndex
+                    val chipPalette = rememberTagPalette(tagValue = tag.value, orderedTags = tags)
+                    val isSelected = tag.value == selectedTag
+                    val tileShape =
+                        if (isSelected) RoundedCornerShape(12.dp) else RoundedCornerShape(20.dp)
+                    val tileBg = if (isSelected) chipPalette.selectedBg else chipPalette.containerBg
 
-                    val hint =
-                        if (index == 9) {
-                            "0"
-                        } else if (index < 9) {
-                            (index + 1).toString()
-                        } else if (index <= 14) {
-                            additionalKeys[index - 10]
-                        } else {
-                            null
+                    Box(
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(tileShape)
+                                    .background(tileBg)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(
+                                                width = 2.5.dp,
+                                                color = chipPalette.accent,
+                                                shape = tileShape,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    ).clickable(role = Role.Button, onClick = { onTagClicked(tag.value) })
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TagIcon(
+                                iconName = tag.icon ?: Tag.DEFAULT_ICON,
+                                tint = chipPalette.fgColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = tag.value,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = chipPalette.fgColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                    if (showKeyboardShortcutHint && hint != null) {
-                        Badge(modifier = Modifier.align(Alignment.TopEnd)) {
-                            Text(hint)
+
+                        val hint =
+                            if (index == 9) {
+                                "0"
+                            } else if (index < 9) {
+                                (index + 1).toString()
+                            } else if (index <= 14) {
+                                additionalKeys[index - 10]
+                            } else {
+                                null
+                            }
+                        if (showKeyboardShortcutHint && hint != null) {
+                            Badge(modifier = Modifier.align(Alignment.TopEnd)) {
+                                Text(hint)
+                            }
                         }
                     }
+                }
+                if (rowTags.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -1360,65 +1544,40 @@ private fun Tags(
 @Composable
 private fun Templates(
     templates: List<JournalEntryTemplate>,
+    containerNested: Color,
+    fgColor: Color,
     onTemplateClicked: (JournalEntryTemplate) -> Unit,
     showKeyboardShortcutHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         templates.forEachIndexed { index, template ->
-            Box(
-                modifier =
-                    Modifier
-                        .defaultMinSize(minWidth = 96.dp, minHeight = 96.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onTemplateClicked(template) }
-                        .padding(12.dp),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.align(Alignment.Center),
+            Box {
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(containerNested)
+                            .clickable(role = Role.Button, onClick = { onTemplateClicked(template) })
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val badgeBg =
-                        if (index % 2 == 0) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        }
-                    val badgeFg =
-                        if (index % 2 == 0) {
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        }
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(badgeBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    if (template.shortDisplayText.isNotBlank()) {
                         Text(
                             text = template.shortDisplayText,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = badgeFg,
-                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = fgColor.copy(alpha = 0.85f),
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = template.displayText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = fgColor,
                     )
                 }
                 val hint =

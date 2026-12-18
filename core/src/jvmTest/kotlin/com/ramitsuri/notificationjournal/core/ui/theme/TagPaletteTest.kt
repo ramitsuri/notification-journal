@@ -199,7 +199,31 @@ class TagPaletteTest {
                 colorScheme = DarkColorScheme,
             )
         val darkContainerL = extractLightness(paletteDark.containerBg)
+        val darkNestedL = extractLightness(paletteDark.containerNested)
         val darkFgL = extractLightness(paletteDark.fgColor)
-        assertTrue(darkFgL > darkContainerL)
+        assertTrue(darkFgL > darkNestedL)
+        assertTrue(darkNestedL > darkContainerL)
+
+        val lightNestedL = extractLightness(paletteLight.containerNested)
+        assertTrue(lightNestedL > lightContainerL)
+        assertTrue(lightFgL < lightNestedL)
+    }
+
+    @Test
+    fun testTenPercentHarmonizationTowardSeedHue() {
+        val tag0Hue = TAG_BASE_HUES[0] // 222f
+        val seedColor = colorFromHsl(18f, 0.7f, 0.5f)
+        val palette =
+            resolveTagPalette(
+                tagValue = sampleTags[0].value,
+                orderedTags = sampleTags,
+                seedPrimaryColor = seedColor,
+                isDarkMode = false,
+                colorScheme = LightColorScheme,
+            )
+        // Shortest arc from 222 to 18 is +156 -> 10% is +15.6 -> ~237.6
+        val resolvedHue = extractHue(palette.containerBg)
+        val expectedHue = (tag0Hue + 15.6f) % 360f
+        assertTrue(kotlin.math.abs(resolvedHue - expectedHue) < 2f)
     }
 }

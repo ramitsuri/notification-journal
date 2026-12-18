@@ -1,6 +1,18 @@
 package com.ramitsuri.notificationjournal.core.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -92,6 +104,7 @@ import com.ramitsuri.notificationjournal.core.model.NotifyTime
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.TagGroup
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
+import com.ramitsuri.notificationjournal.core.ui.theme.Motion
 import com.ramitsuri.notificationjournal.core.ui.theme.green
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.ui.theme.red
@@ -267,11 +280,17 @@ private fun TagGroupCard(
             (showEmptyTags || entries.isNotEmpty()) &&
             config.allowAdd
 
+    val cardBg = if (isUntagged) MaterialTheme.colorScheme.surfaceContainerLow else palette.containerBg
+    val cardFg = if (isUntagged) MaterialTheme.colorScheme.onSurface else palette.fgColor
+    val nestedBg = if (isUntagged) MaterialTheme.colorScheme.surfaceContainerHigh else palette.containerNested
+    val iconTint = if (isUntagged) MaterialTheme.colorScheme.onSurfaceVariant else palette.fgColor
+
     Card(
         shape = RoundedCornerShape(28.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = cardBg,
+                contentColor = cardFg,
             ),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -294,14 +313,14 @@ private fun TagGroupCard(
                                 Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    .background(nestedBg),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Default.LabelOff,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tint = iconTint,
                             )
                         }
                     } else {
@@ -314,13 +333,13 @@ private fun TagGroupCard(
                                 Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(palette.iconBg),
+                                    .background(nestedBg),
                             contentAlignment = Alignment.Center,
                         ) {
                             TagIcon(
                                 iconName = tagIcon,
                                 modifier = Modifier.size(18.dp),
-                                tint = palette.fgColor,
+                                tint = iconTint,
                             )
                         }
                     }
@@ -332,26 +351,28 @@ private fun TagGroupCard(
                                 tagGroup.tag
                             },
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = cardFg,
                     )
+                    if (!isUntagged && entries.isNotEmpty()) {
+                        Surface(
+                            color = nestedBg,
+                            contentColor = cardFg,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                text = entries.size.toString(),
+                                style = MaterialTheme.typography.monoMd,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
 
-                if (isUntagged) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = CircleShape,
-                    ) {
-                        Text(
-                            text = entries.size.toString(),
-                            style = MaterialTheme.typography.monoMd,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                } else if (config.allowTagMenu && entries.isNotEmpty()) {
+                if (!isUntagged && config.allowTagMenu && entries.isNotEmpty()) {
                     var showMenu by remember { mutableStateOf(false) }
                     SubHeaderItemMenu(
                         showMenu = showMenu,
+                        iconTint = cardFg.copy(alpha = 0.8f),
                         onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
                         onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
                         onMenuButtonClicked = { showMenu = !showMenu },
@@ -362,44 +383,68 @@ private fun TagGroupCard(
                 }
             }
 
-            entries.forEach { entry ->
-                ListItem(
-                    item = entry,
-                    highlight = highlightEntryId == entry.id,
-                    allowEdits = config.allowEdits,
-                    allowNotify = allowNotify,
-                    conflicts = conflicts.filter { it.entryId == entry.id },
-                    onCopyRequested = { onAction(DayGroupAction.CopyEntry(entry)) },
-                    onDeleteRequested = { onAction(DayGroupAction.DeleteEntry(entry)) },
-                    onEditRequested = { onAction(DayGroupAction.EditEntry(entry)) },
-                    onMoveUpRequested = { onAction(DayGroupAction.MoveEntryUp(entry, tagGroup)) },
-                    onMoveToTopRequested = { onAction(DayGroupAction.MoveEntryToTop(entry, tagGroup)) },
-                    onMoveDownRequested = { onAction(DayGroupAction.MoveEntryDown(entry, tagGroup)) },
-                    onMoveToBottomRequested = { onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup)) },
-                    tags = tags,
-                    selectedTag = entry.tag,
-                    onTagClicked = { onAction(DayGroupAction.EditTag(entry, it)) },
-                    onMoveToNextDayRequested = { onAction(DayGroupAction.MoveEntryToNextDay(entry)) },
-                    onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveEntryToPreviousDay(entry)) },
-                    onDuplicateRequested = { onAction(DayGroupAction.DuplicateEntry(entry)) },
-                    onUploadRequested = { onAction(DayGroupAction.UploadEntry(entry)) },
-                    onConflictResolved = { onAction(DayGroupAction.ResolveConflict(entry, it)) },
-                    onNotifyTimePicked = { onAction(DayGroupAction.Notify(entry, it)) },
-                    showConflictDiffInline = showConflictDiffInline,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .onKeyEvent {
-                                if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits) {
-                                    onAction(DayGroupAction.EditEntry(entry))
-                                    true
-                                } else {
-                                    false
-                                }
-                            },
-                )
+            if (entries.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    entries.forEachIndexed { entryIndex, entry ->
+                        val tileShape =
+                            when {
+                                entries.size == 1 -> RoundedCornerShape(20.dp)
+                                entryIndex == 0 ->
+                                    RoundedCornerShape(
+                                        topStart = 20.dp,
+                                        topEnd = 20.dp,
+                                        bottomStart = 8.dp,
+                                        bottomEnd = 8.dp,
+                                    )
+                                entryIndex == entries.lastIndex ->
+                                    RoundedCornerShape(
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = 20.dp,
+                                        bottomEnd = 20.dp,
+                                    )
+                                else -> RoundedCornerShape(8.dp)
+                            }
+                        ListItem(
+                            item = entry,
+                            textColor = cardFg,
+                            highlight = highlightEntryId == entry.id,
+                            allowEdits = config.allowEdits,
+                            allowNotify = allowNotify,
+                            conflicts = conflicts.filter { it.entryId == entry.id },
+                            onCopyRequested = { onAction(DayGroupAction.CopyEntry(entry)) },
+                            onDeleteRequested = { onAction(DayGroupAction.DeleteEntry(entry)) },
+                            onEditRequested = { onAction(DayGroupAction.EditEntry(entry)) },
+                            onMoveUpRequested = { onAction(DayGroupAction.MoveEntryUp(entry, tagGroup)) },
+                            onMoveToTopRequested = { onAction(DayGroupAction.MoveEntryToTop(entry, tagGroup)) },
+                            onMoveDownRequested = { onAction(DayGroupAction.MoveEntryDown(entry, tagGroup)) },
+                            onMoveToBottomRequested = { onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup)) },
+                            tags = tags,
+                            selectedTag = entry.tag,
+                            onTagClicked = { onAction(DayGroupAction.EditTag(entry, it)) },
+                            onMoveToNextDayRequested = { onAction(DayGroupAction.MoveEntryToNextDay(entry)) },
+                            onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveEntryToPreviousDay(entry)) },
+                            onDuplicateRequested = { onAction(DayGroupAction.DuplicateEntry(entry)) },
+                            onUploadRequested = { onAction(DayGroupAction.UploadEntry(entry)) },
+                            onConflictResolved = { onAction(DayGroupAction.ResolveConflict(entry, it)) },
+                            onNotifyTimePicked = { onAction(DayGroupAction.Notify(entry, it)) },
+                            showConflictDiffInline = showConflictDiffInline,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(tileShape)
+                                    .background(nestedBg)
+                                    .onKeyEvent {
+                                        if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits) {
+                                            onAction(DayGroupAction.EditEntry(entry))
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
+                        )
+                    }
+                }
             }
 
             if (showAddButton) {
@@ -407,8 +452,8 @@ private fun TagGroupCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clip(CircleShape)
+                            .background(nestedBg)
                             .clickable {
                                 onAction(
                                     DayGroupAction.AddEntry(
@@ -425,13 +470,13 @@ private fun TagGroupCard(
                         imageVector = Icons.Filled.Add,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = palette.fgColor,
+                        tint = cardFg,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(Res.string.add_tag_format, tagGroup.tag),
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.fgColor,
+                        color = cardFg,
                     )
                 }
             }
@@ -531,24 +576,38 @@ fun DayStatusBadges(
     onFailingReconcileChecksClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    if (untaggedCount <= 0 && conflictCount <= 0 && failingReconcileCheckCount <= 0) {
-        return
-    }
+    val badgeEnter =
+        fadeIn(Motion.stateChange()) +
+            scaleIn(initialScale = 0.85f, animationSpec = Motion.stateChange()) +
+            expandHorizontally(animationSpec = Motion.stateChange())
+    val badgeExit =
+        fadeOut(Motion.surfaceExit()) +
+            scaleOut(targetScale = 0.85f, animationSpec = Motion.surfaceExit()) +
+            shrinkHorizontally(animationSpec = Motion.surfaceExit())
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (untaggedCount > 0) {
+        AnimatedVisibility(
+            visible = untaggedCount > 0,
+            enter = badgeEnter,
+            exit = badgeExit,
+        ) {
             StatusBadge(
                 count = untaggedCount,
                 icon = Icons.AutoMirrored.Default.LabelOff,
                 contentDescription = null,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (conflictCount > 0) {
+        AnimatedVisibility(
+            visible = conflictCount > 0,
+            enter = badgeEnter,
+            exit = badgeExit,
+        ) {
             StatusBadge(
                 count = conflictCount,
                 icon = Icons.Default.Error,
@@ -557,16 +616,24 @@ fun DayStatusBadges(
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
-        if (failingReconcileCheckCount > 0) {
+        AnimatedVisibility(
+            visible = failingReconcileCheckCount > 0,
+            enter = badgeEnter,
+            exit = badgeExit,
+        ) {
             StatusBadge(
                 count = failingReconcileCheckCount,
                 icon = Icons.Default.WarningAmber,
                 contentDescription =
-                    pluralStringResource(
-                        Res.plurals.reconcile_checks_unmet_count,
-                        failingReconcileCheckCount,
-                        failingReconcileCheckCount,
-                    ),
+                    if (failingReconcileCheckCount > 0) {
+                        pluralStringResource(
+                            Res.plurals.reconcile_checks_unmet_count,
+                            failingReconcileCheckCount,
+                            failingReconcileCheckCount,
+                        )
+                    } else {
+                        null
+                    },
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 onClick = onFailingReconcileChecksClick,
@@ -589,21 +656,22 @@ private fun StatusBadge(
         contentColor = contentColor,
         shape = CircleShape,
         modifier =
-            Modifier.then(
-                if (onClick != null) {
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClick = onClick,
-                        )
-                } else {
-                    Modifier
-                },
-            ),
+            Modifier
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onClick,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -612,10 +680,25 @@ private fun StatusBadge(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(14.dp),
             )
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.monoMd,
-            )
+            AnimatedContent(
+                targetState = count,
+                transitionSpec = {
+                    val direction = if (targetState > initialState) -1 else 1
+                    (
+                        fadeIn(Motion.stateChange()) +
+                            slideInVertically(Motion.stateChange()) { direction * (it / 2) }
+                    ) togetherWith (
+                        fadeOut(Motion.surfaceExit()) +
+                            slideOutVertically(Motion.surfaceExit()) { -direction * (it / 2) }
+                    ) using SizeTransform(clip = false)
+                },
+                label = "statusBadgeCount",
+            ) { animatedCount ->
+                Text(
+                    text = animatedCount.toString(),
+                    style = MaterialTheme.typography.monoMd,
+                )
+            }
         }
     }
 }
@@ -623,6 +706,7 @@ private fun StatusBadge(
 @Composable
 private fun ListItem(
     item: JournalEntry,
+    textColor: Color,
     highlight: Boolean,
     allowEdits: Boolean,
     allowNotify: Boolean,
@@ -688,7 +772,8 @@ private fun ListItem(
         ) {
             Text(
                 text = item.text,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                color = textColor,
             )
         }
         if (allowEdits && conflicts.isNotEmpty()) {
@@ -702,6 +787,7 @@ private fun ListItem(
                 Icon(
                     imageVector = Icons.Filled.Error,
                     contentDescription = stringResource(Res.string.conflicts),
+                    tint = textColor,
                 )
             }
         }
@@ -1044,43 +1130,57 @@ private fun DetailsDialog(
                         }
                     }
                     Spacer(modifier = Modifier.height(24.dp))
-                    TimeModifiers(
-                        onMoveDownRequested = {
-                            onMoveDownRequested()
-                            onDismiss()
-                        },
-                        onMoveToBottomRequested = {
-                            onMoveToBottomRequested()
-                            onDismiss()
-                        },
-                        onMoveUpRequested = {
-                            onMoveUpRequested()
-                            onDismiss()
-                        },
-                        onMoveToTopRequested = {
-                            onMoveToTopRequested()
-                            onDismiss()
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ButtonRow(
-                        onCopyRequested = {
-                            onCopyRequested()
-                            onDismiss()
-                        },
-                        onDeleteRequested = {
-                            onDeleteRequested()
-                            onDismiss()
-                        },
-                        onDuplicateRequested = {
-                            onDuplicateRequested()
-                            onDismiss()
-                        },
-                        onUploadRequested = {
-                            onUploadRequested()
-                            onDismiss()
-                        },
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        TimeModifiers(
+                            onMoveDownRequested = {
+                                onMoveDownRequested()
+                                onDismiss()
+                            },
+                            onMoveToBottomRequested = {
+                                onMoveToBottomRequested()
+                                onDismiss()
+                            },
+                            onMoveUpRequested = {
+                                onMoveUpRequested()
+                                onDismiss()
+                            },
+                            onMoveToTopRequested = {
+                                onMoveToTopRequested()
+                                onDismiss()
+                            },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ButtonRow(
+                            onCopyRequested = {
+                                onCopyRequested()
+                                onDismiss()
+                            },
+                            onDeleteRequested = {
+                                onDeleteRequested()
+                                onDismiss()
+                            },
+                            onDuplicateRequested = {
+                                onDuplicateRequested()
+                                onDismiss()
+                            },
+                            onUploadRequested = {
+                                onUploadRequested()
+                                onDismiss()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1232,6 +1332,7 @@ private fun ButtonRow(
 @Composable
 private fun SubHeaderItemMenu(
     showMenu: Boolean,
+    iconTint: Color,
     onCopyRequested: () -> Unit,
     onDeleteRequested: () -> Unit,
     onMenuButtonClicked: () -> Unit,
@@ -1245,7 +1346,7 @@ private fun SubHeaderItemMenu(
             circleSize = 32.dp,
             touchTargetSize = 40.dp,
             containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            contentColor = iconTint,
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
