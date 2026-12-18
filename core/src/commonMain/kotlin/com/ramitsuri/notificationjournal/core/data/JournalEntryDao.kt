@@ -113,7 +113,7 @@ abstract class JournalEntryDao {
     @Query("UPDATE journalentry SET reconciled = 1, uploaded = 0 WHERE reconciled = 0 AND deleted = 0")
     abstract suspend fun markAllReconciled()
 
-    @Query("UPDATE journalentry SET reconciled = 0 WHERE entry_time LIKE :date||'%' AND deleted = 0")
+    @Query("UPDATE journalentry SET reconciled = 0, uploaded = 0 WHERE entry_time LIKE :date||'%' AND deleted = 0")
     abstract suspend fun markUnreconciledForDate(date: String)
 
     //region stats

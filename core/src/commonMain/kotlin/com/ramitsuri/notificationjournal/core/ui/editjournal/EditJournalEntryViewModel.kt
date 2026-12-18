@@ -119,6 +119,11 @@ class EditJournalEntryViewModel
             }
         }
 
+        /**
+         * Persists edits and lazily unreconciles the entry (`reconciled = false`). If the entry moved to
+         * another date, the original date is also unreconciled so its remaining entries and export stay
+         * in sync.
+         */
         fun save() {
             if (!::entry.isInitialized) {
                 return

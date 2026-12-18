@@ -55,6 +55,9 @@ class Navigator(
     var selectedDate: LocalDate? by mutableStateOf((topOfBackStack as? Route.JournalEntry)?.selectedDate)
         private set
 
+    var pendingBrowseDate: LocalDate? by mutableStateOf(null)
+        private set
+
     /**
      * [selectedDate] but only while [Route.JournalEntry] is at the top of the backstack.
      */
@@ -151,6 +154,14 @@ class Navigator(
             return
         }
         _backstack.removeLastOrNull()
+    }
+
+    fun requestBrowseDate(date: LocalDate) {
+        pendingBrowseDate = date
+    }
+
+    fun consumePendingBrowseDate() {
+        pendingBrowseDate = null
     }
 
     fun selectDate(localDate: LocalDate?) {

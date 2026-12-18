@@ -370,6 +370,13 @@ class JournalRepository(
         dao.markAllReconciled()
     }
 
+    /**
+     * Marks all non-deleted entries for [date] as unreconciled (`reconciled = false`, `uploaded = false`).
+     *
+     * Lazy-unreconcile invariant: peeking at or unlocking a reconciled day performs zero DB writes;
+     * only actual mutations unreconcile the modified entry and, for deletes/cross-day moves, any
+     * remaining entries on the source date so the Day Group re-enters the queue and syncs cleanly.
+     */
     suspend fun markUnreconciled(date: LocalDate) {
         dao.markUnreconciledForDate(date.toString())
     }

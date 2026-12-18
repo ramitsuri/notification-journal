@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -142,7 +143,9 @@ import kotlin.time.Clock
  *   empty tags option, and VoiceNotesBanner.
  * - In Browse mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.ViewJournalEntryDay]): displays
  *   single calendar dates, starts non-empty days locked (tap to copy entry text, editing disabled), uses a
- *   streamlined top bar with Back + Date + Calendar picker, hides empty tags, and shows Locked FAB.
+ *   streamlined top bar with Back, `<`, `>`, and Calendar picker, hides empty tags, shows an inline empty-day
+ *   state, and shows a confirmation-gated Locked FAB that reveals editing, Reconcile, and Sync day controls
+ *   when unlocked.
  */
 @Composable
 fun JournalEntryScreen(
@@ -165,13 +168,11 @@ fun JournalEntryScreen(
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
     val minDate = remember { LocalDate(1970, 1, 1) }
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val dayPages =
         remember(dates, state.isBrowseMode, today) {
             if (state.isBrowseMode) {
-                val minEpoch = minDate.toEpochDays()
-                val todayEpoch = today.toEpochDays()
-                (minEpoch..todayEpoch).map { DayPage(date = LocalDate.fromEpochDays(it), isCopy = false) }
+                BrowseDayPages(minDate = minDate, today = today)
             } else {
                 dates.toDayPages()
             }
@@ -253,86 +254,70 @@ fun JournalEntryScreen(
                 .focusRequester(focusRequester)
                 .focusable()
                 .onKeyEvent {
-                    if (state.isLocked) {
-                        if (it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown) {
+                    when {
+                        it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown -> {
                             focusManager.moveFocus(FocusDirection.Down)
-                        } else if (it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown) {
+                        }
+
+                        it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown -> {
                             focusManager.moveFocus(FocusDirection.Up)
-                        } else if ((it.key == Key.J || it.key == Key.DirectionLeft) &&
-                            it.type == KeyEventType.KeyDown
-                        ) {
+                        }
+
+                        (it.key == Key.J || it.key == Key.DirectionLeft) && it.type == KeyEventType.KeyDown -> {
                             coroutineScope.launch { pagerState.animateScrollBy(pages = -1, dayPages = dayPages) }
                             true
-                        } else if ((it.key == Key.K || it.key == Key.DirectionRight) &&
-                            it.type == KeyEventType.KeyDown
-                        ) {
+                        }
+
+                        (it.key == Key.K || it.key == Key.DirectionRight) && it.type == KeyEventType.KeyDown -> {
                             coroutineScope.launch { pagerState.animateScrollBy(pages = 1, dayPages = dayPages) }
                             true
-                        } else {
-                            false
                         }
-                    } else if (
+
+                        state.isLocked -> false
+
                         it.isMetaPressed &&
-                        it.key == Key.N &&
-                        it.isShiftPressed &&
-                        it.type == KeyEventType.KeyUp
-                    ) {
-                        onEntryScreenAction(EntryScreenAction.AddWithDate(null))
-                        true
-                    } else if (
-                        it.isMetaPressed &&
-                        it.key == Key.N &&
-                        !it.isShiftPressed &&
-                        it.type == KeyEventType.KeyUp
-                    ) {
-                        if (state.dayGroup == null) {
-                            false
-                        } else {
-                            onEntryScreenAction(EntryScreenAction.AddWithDate(state.dayGroup.date))
+                            it.key == Key.N &&
+                            it.isShiftPressed &&
+                            it.type == KeyEventType.KeyUp -> {
+                            onEntryScreenAction(EntryScreenAction.AddWithDate(null))
                             true
                         }
-                    } else if (
+
                         it.isMetaPressed &&
-                        it.key == Key.Comma &&
-                        it.type == KeyEventType.KeyUp
-                    ) {
-                        onEntryScreenAction(EntryScreenAction.NavToSettings)
-                        true
-                    } else if (it.key == Key.DirectionDown &&
-                        it.type == KeyEventType.KeyDown
-                    ) {
-                        focusManager.moveFocus(FocusDirection.Down)
-                    } else if (it.key == Key.DirectionUp &&
-                        it.type == KeyEventType.KeyDown
-                    ) {
-                        focusManager.moveFocus(FocusDirection.Up)
-                    } else if ((it.key == Key.J || it.key == Key.DirectionLeft) &&
-                        it.type == KeyEventType.KeyDown
-                    ) {
-                        coroutineScope.launch { pagerState.animateScrollBy(pages = -1, dayPages = dayPages) }
-                        true
-                    } else if ((it.key == Key.K || it.key == Key.DirectionRight) &&
-                        it.type == KeyEventType.KeyDown
-                    ) {
-                        coroutineScope.launch { pagerState.animateScrollBy(pages = 1, dayPages = dayPages) }
-                        true
-                    } else if (it.key == Key.S &&
-                        it.type == KeyEventType.KeyDown
-                    ) {
-                        onEntryScreenAction(EntryScreenAction.Sync)
-                        true
-                    } else if (
+                            it.key == Key.N &&
+                            !it.isShiftPressed &&
+                            it.type == KeyEventType.KeyUp -> {
+                            if (state.dayGroup == null) {
+                                false
+                            } else {
+                                onEntryScreenAction(EntryScreenAction.AddWithDate(state.dayGroup.date))
+                                true
+                            }
+                        }
+
                         it.isMetaPressed &&
-                        it.isShiftPressed &&
-                        !it.isCtrlPressed &&
-                        !it.isAltPressed &&
-                        it.key == Key.R &&
-                        it.type == KeyEventType.KeyUp
-                    ) {
-                        onDayGroupAction(DayGroupAction.ReconcileDayGroup)
-                        true
-                    } else {
-                        false
+                            it.key == Key.Comma &&
+                            it.type == KeyEventType.KeyUp -> {
+                            onEntryScreenAction(EntryScreenAction.NavToSettings)
+                            true
+                        }
+
+                        !state.isBrowseMode && it.key == Key.S && it.type == KeyEventType.KeyDown -> {
+                            onEntryScreenAction(EntryScreenAction.Sync)
+                            true
+                        }
+
+                        it.isMetaPressed &&
+                            it.isShiftPressed &&
+                            !it.isCtrlPressed &&
+                            !it.isAltPressed &&
+                            it.key == Key.R &&
+                            it.type == KeyEventType.KeyUp -> {
+                            onDayGroupAction(DayGroupAction.ReconcileDayGroup)
+                            true
+                        }
+
+                        else -> false
                     }
                 },
         floatingActionButton = {
@@ -397,6 +382,7 @@ fun JournalEntryScreen(
                 showBackButton = showBackButton,
                 displayDate = displayDate,
                 minDate = minDate,
+                today = today,
                 untaggedCount = activeDayGroup?.untaggedCount ?: 0,
                 conflictCount = if (activeDayGroup != null) state.dayGroupConflictCount else 0,
                 failingReconcileCheckCount = if (activeDayGroup != null) state.failingReconcileChecks.size else 0,
@@ -449,7 +435,7 @@ fun JournalEntryScreen(
                 )
             }
 
-            if (dates.isEmpty()) {
+            if (dayPages.isEmpty()) {
                 Column(
                     modifier =
                         Modifier
@@ -558,7 +544,38 @@ private fun List<LocalDate>.toDayPages(): List<DayPage> {
     return listOf(DayPage(date = last(), isCopy = true)) + pages + DayPage(date = first(), isCopy = true)
 }
 
-private fun List<DayPage>.indexOfRealPage(date: LocalDate): Int = indexOfFirst { !it.isCopy && it.date == date }
+private class BrowseDayPages(
+    private val minDate: LocalDate,
+    private val today: LocalDate,
+) : AbstractList<DayPage>() {
+    private val minEpoch = minDate.toEpochDays()
+    override val size: Int = (today.toEpochDays() - minEpoch + 1).toInt().coerceAtLeast(1)
+
+    override fun get(index: Int): DayPage = DayPage(date = LocalDate.fromEpochDays(minEpoch + index), isCopy = false)
+
+    fun indexOfDate(date: LocalDate): Int = (date.toEpochDays() - minEpoch).toInt().takeIf { it in 0 until size } ?: -1
+
+    override fun equals(other: Any?): Boolean =
+        other is BrowseDayPages && minDate == other.minDate && today == other.today
+
+    override fun hashCode(): Int = 31 * minDate.hashCode() + today.hashCode()
+}
+
+private fun List<DayPage>.indexOfRealPage(date: LocalDate): Int =
+    if (this is BrowseDayPages) {
+        indexOfDate(date)
+    } else {
+        indexOfFirst { !it.isCopy && it.date == date }
+    }
+
+private fun List<DayPage>.findByKey(key: Any?): DayPage? {
+    if (this is BrowseDayPages && key is String && key.startsWith("day-")) {
+        val date = runCatching { LocalDate.parse(key.removePrefix("day-")) }.getOrNull() ?: return null
+        val index = indexOfDate(date)
+        return if (index != -1) get(index) else null
+    }
+    return firstOrNull { it.key == key }
+}
 
 /**
  * Keeps the pager and [selectedDate] in sync in both directions:
@@ -588,7 +605,7 @@ private fun rememberDayPagerState(
                 pagerState.layoutInfo.visiblePagesInfo
                     .firstOrNull { it.index == settledPage }
                     ?.key
-            currentDayPages.firstOrNull { it.key == key }
+            currentDayPages.findByKey(key)
         }.filterNotNull()
             .distinctUntilChanged()
             .collect { page ->
@@ -751,6 +768,7 @@ private fun Toolbar(
     showBackButton: Boolean,
     displayDate: LocalDate?,
     minDate: LocalDate = LocalDate(1970, 1, 1),
+    today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault()),
     untaggedCount: Int,
     conflictCount: Int,
     failingReconcileCheckCount: Int,
@@ -828,70 +846,39 @@ private fun Toolbar(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
                         val isPreviousEnabled = displayDate != null && displayDate > minDate
                         val isNextEnabled = displayDate != null && displayDate < today
 
                         if (!isLocked && showDayActions) {
-                            CircleIconButton(
+                            BrowseToolbarButton(
+                                icon = Icons.Filled.Check,
+                                contentDescription = stringResource(Res.string.reconcile),
                                 onClick = onReconcileClicked,
-                                circleSize = 36.dp,
-                                touchTargetSize = 42.dp,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = stringResource(Res.string.reconcile),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            CircleIconButton(
+                            )
+                            BrowseToolbarButton(
+                                icon = Icons.Filled.Sync,
+                                contentDescription = stringResource(Res.string.sync_day),
                                 onClick = onSyncDayClicked,
-                                circleSize = 36.dp,
-                                touchTargetSize = 42.dp,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Sync,
-                                    contentDescription = stringResource(Res.string.sync_day),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                            )
                         }
 
-                        CircleIconButton(
-                            onClick = { onPreviousDayClicked?.invoke() },
+                        BrowseToolbarButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(Res.string.previous_day),
                             enabled = isPreviousEnabled,
-                            circleSize = 36.dp,
-                            touchTargetSize = 42.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = stringResource(Res.string.previous_day),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        CircleIconButton(
-                            onClick = { onNextDayClicked?.invoke() },
+                            onClick = { onPreviousDayClicked?.invoke() },
+                        )
+                        BrowseToolbarButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(Res.string.next_day),
                             enabled = isNextEnabled,
-                            circleSize = 36.dp,
-                            touchTargetSize = 42.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = stringResource(Res.string.next_day),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        CircleIconButton(
+                            onClick = { onNextDayClicked?.invoke() },
+                        )
+                        BrowseToolbarButton(
+                            icon = Icons.Outlined.CalendarToday,
+                            contentDescription = stringResource(Res.string.view_journal_entry_day),
                             onClick = onViewByDate,
-                            circleSize = 36.dp,
-                            touchTargetSize = 42.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = stringResource(Res.string.view_journal_entry_day),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                        )
                     }
                 } else {
                     JournalEntryToolbarActions(
@@ -933,6 +920,27 @@ private fun Toolbar(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun BrowseToolbarButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    CircleIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        circleSize = 36.dp,
+        touchTargetSize = 42.dp,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

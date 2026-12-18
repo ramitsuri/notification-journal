@@ -58,8 +58,12 @@ import kotlin.time.Duration.Companion.milliseconds
  * - Queue mode (`Route.JournalEntry`) displays unreconciled dates from `Navigator.dates`, allows editing,
  *   shows full toolbar actions, empty tags option, and VoiceNotesBanner.
  * - Browse mode (`Route.ViewJournalEntryDay`) displays single calendar dates, starts non-empty days locked
- *   (tap to copy entry text, editing disabled), uses a streamlined toolbar with Back + Date + Calendar picker,
- *   hides empty tags, and replaces the FAB with a Locked FAB indicator.
+ *   (tap to copy entry text, editing disabled), uses a streamlined toolbar with Back, `<`, `>`, and
+ *   Calendar picker, hides empty tags, shows an inline empty-day state, and replaces the FAB with a
+ *   confirmation-gated Locked FAB that reveals editing, Reconcile, and Sync day controls when unlocked.
+ *
+ * Lazy-unreconcile invariant: unlocking performs zero DB writes; only actual mutations (tag edits,
+ * deletes, reordering, cross-day moves, conflict resolution) set `reconciled = false`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class JournalEntryViewModel
@@ -183,6 +187,7 @@ class JournalEntryViewModel
                         !isBrowseEditingUnlocked
                 ViewState(
                     dayGroup = dayGroup,
+                    selectedDate = date,
                     isBrowseMode = isBrowseMode,
                     isLocked = isLocked,
                     tags = tags,
@@ -204,7 +209,13 @@ class JournalEntryViewModel
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = ViewState(dayGroup = null, isBrowseMode = isBrowseMode),
+                initialValue =
+                    ViewState(
+                        dayGroup = null,
+                        selectedDate = mode.initialDate,
+                        isBrowseMode = isBrowseMode,
+                        isLocked = isBrowseMode,
+                    ),
             )
 
         fun onDateSelected(date: LocalDate) {
@@ -329,32 +340,30 @@ class JournalEntryViewModel
         }
 
         fun moveToPreviousDay(tagGroup: TagGroup) {
-            viewModelScope.launch {
-                val datesToUnreconcile =
-                    tagGroup.entries
-                        .map { it.entryTime.date }
-                        .distinct()
-                tagGroup.entries.forEach { journalEntry ->
-                    val currentEntryTime = journalEntry.entryTime
-                    val previousDayTime = currentEntryTime.minus(1.days)
-                    repository.update(journalEntry.copy(entryTime = previousDayTime, reconciled = false))
-                }
-                datesToUnreconcile.forEach { date ->
-                    repository.markUnreconciled(date)
-                }
-            }
+            moveTagGroupBy(tagGroup, -1.days)
         }
 
         fun moveToNextDay(tagGroup: TagGroup) {
+            moveTagGroupBy(tagGroup, 1.days)
+        }
+
+        private fun moveTagGroupBy(
+            tagGroup: TagGroup,
+            delta: Duration,
+        ) {
             viewModelScope.launch {
                 val datesToUnreconcile =
                     tagGroup.entries
                         .map { it.entryTime.date }
                         .distinct()
                 tagGroup.entries.forEach { journalEntry ->
-                    val currentEntryTime = journalEntry.entryTime
-                    val nextDayTime = currentEntryTime.plus(1.days)
-                    repository.update(journalEntry.copy(entryTime = nextDayTime, reconciled = false))
+                    val shiftedTime =
+                        if (delta.isNegative()) {
+                            journalEntry.entryTime.minus(-delta)
+                        } else {
+                            journalEntry.entryTime.plus(delta)
+                        }
+                    repository.update(journalEntry.copy(entryTime = shiftedTime, reconciled = false))
                 }
                 datesToUnreconcile.forEach { date ->
                     repository.markUnreconciled(date)
@@ -410,6 +419,9 @@ class JournalEntryViewModel
         }
 
         fun onReconcile() {
+            if (state.value.isLocked) {
+                return
+            }
             viewModelScope.launch {
                 val dayGroup = currentDayGroup ?: return@launch
                 if (dayGroup.tagGroups.all { it.entries.isEmpty() }) {
@@ -443,6 +455,9 @@ class JournalEntryViewModel
 
         /** Proceeds with reconciling the day after the user overrides failed Reconcile Checks. */
         fun confirmReconcileAnyway() {
+            if (state.value.isLocked) {
+                return
+            }
             val failedDialog = reconcileDialogState.value as? ReconcileDialogState.FailedChecks ?: return
             reconcileDialogState.value = null
             val dayGroup = currentDayGroup ?: return
@@ -602,6 +617,7 @@ class JournalEntryViewModel
 
 data class ViewState(
     val dayGroup: DayGroup?,
+    val selectedDate: LocalDate? = dayGroup?.date,
     val isBrowseMode: Boolean = false,
     val isLocked: Boolean = false,
     val tags: List<Tag> = listOf(),

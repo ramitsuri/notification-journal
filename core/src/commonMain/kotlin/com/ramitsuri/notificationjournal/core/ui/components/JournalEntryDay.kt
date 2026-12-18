@@ -392,7 +392,7 @@ private fun TagGroupCard(
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .onKeyEvent {
-                                if (it.key == Key.E && it.type == KeyEventType.KeyUp) {
+                                if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits) {
                                     onAction(DayGroupAction.EditEntry(entry))
                                     true
                                 } else {

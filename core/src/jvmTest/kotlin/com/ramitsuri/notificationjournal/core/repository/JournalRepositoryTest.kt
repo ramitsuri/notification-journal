@@ -407,8 +407,8 @@ class JournalRepositoryTest : BaseTest() {
     fun markUnreconciledMarksNonDeletedEntriesForDateAsUnreconciled() =
         runTest {
             val date = LocalDateTime.parse("2025-01-07T09:00:00")
-            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true)
-            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true)
+            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true, uploaded = true)
+            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true, uploaded = true)
             db.journalEntryDao().insert(listOf(entry1, entry2))
 
             assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
@@ -420,15 +420,17 @@ class JournalRepositoryTest : BaseTest() {
             val entriesFromDb = db.journalEntryDao().getAll()
             assertEquals(2, entriesFromDb.size)
             assertFalse(entriesFromDb[0].reconciled)
+            assertFalse(entriesFromDb[0].uploaded)
             assertFalse(entriesFromDb[1].reconciled)
+            assertFalse(entriesFromDb[1].uploaded)
         }
 
     @Test
     fun deleteReconciledEntryMarksRemainingEntriesOnDateUnreconciled() =
         runTest {
             val date = LocalDateTime.parse("2025-01-07T09:00:00")
-            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true)
-            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true)
+            val entry1 = journalEntry().copy(id = "1", entryTime = date, reconciled = true, uploaded = true)
+            val entry2 = journalEntry().copy(id = "2", entryTime = date, reconciled = true, uploaded = true)
             db.journalEntryDao().insert(listOf(entry1, entry2))
 
             assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
@@ -439,6 +441,7 @@ class JournalRepositoryTest : BaseTest() {
             assertEquals(listOf(date.date), notReconciledDates)
             val remainingEntry = db.journalEntryDao().get("2")!!
             assertFalse(remainingEntry.reconciled)
+            assertFalse(remainingEntry.uploaded)
         }
 
     private fun workPayload(vararg entries: JournalEntry) =

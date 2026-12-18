@@ -1513,6 +1513,36 @@ class JournalEntryViewModelTest : BaseTest() {
             assertEquals(1, stateBrowse.highlight?.index)
             assertEquals(targetId, stateBrowse.highlight?.entryId)
             collectJobBrowse.cancel()
+
+            // In Queue mode with showEmptyTags = false, Work is 0, Health is 1.
+            prefManager.setShowEmptyTags(false)
+            val viewModelQueueHidden =
+                createViewModel(
+                    mode = JournalEntryViewModel.Mode.Queue(initialDate = date, highlightEntryId = targetId),
+                )
+            val collectJobQueueHidden =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModelQueueHidden.state.collect {}
+                }
+            val stateQueueHidden = viewModelQueueHidden.state.first { it.highlight != null }
+            assertEquals(1, stateQueueHidden.highlight?.index)
+            assertEquals(targetId, stateQueueHidden.highlight?.entryId)
+            collectJobQueueHidden.cancel()
+
+            // In Queue mode with showEmptyTags = true, Work is 0, Personal (empty) is 1, Health is 2.
+            prefManager.setShowEmptyTags(true)
+            val viewModelQueueShown =
+                createViewModel(
+                    mode = JournalEntryViewModel.Mode.Queue(initialDate = date, highlightEntryId = targetId),
+                )
+            val collectJobQueueShown =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModelQueueShown.state.collect {}
+                }
+            val stateQueueShown = viewModelQueueShown.state.first { it.highlight != null && it.showEmptyTags }
+            assertEquals(2, stateQueueShown.highlight?.index)
+            assertEquals(targetId, stateQueueShown.highlight?.entryId)
+            collectJobQueueShown.cancel()
         }
 
     @Test
@@ -1561,8 +1591,42 @@ class JournalEntryViewModelTest : BaseTest() {
 
             val prevDayState = viewModel.state.first { it.dayGroup?.date == prevDate }
             assertEquals(prevDate, prevDayState.dayGroup?.date)
+            assertEquals(prevDate, prevDayState.selectedDate)
             assertTrue(prevDayState.dayGroup!!.tagGroups.isEmpty())
             assertFalse(prevDayState.isLocked)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun testOnReconcileIgnoredWhileLockedInBrowseMode() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val tagsDao = db.tagsDao()
+            tagsDao.clearAndInsert(listOf(Tag(id = "1", value = "Work", order = 1, icon = "work")))
+
+            val date = LocalDate(2025, 1, 15)
+            val entry =
+                JournalEntry(
+                    id = "e1",
+                    entryTime = LocalDateTime(2025, 1, 15, 10, 0),
+                    text = "unreconciled entry",
+                    tag = "Work",
+                    reconciled = false,
+                )
+            db.journalEntryDao().insert(entry)
+
+            val viewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(initialDate = date))
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.state.collect {}
+                }
+
+            val lockedState = viewModel.state.first { it.dayGroup?.tagGroups?.isNotEmpty() == true }
+            assertTrue(lockedState.isLocked)
+
+            viewModel.onReconcile()
+            assertFalse(db.journalEntryDao().get("e1")!!.reconciled)
 
             collectJob.cancel()
         }

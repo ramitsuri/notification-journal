@@ -17,6 +17,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import kotlin.time.Instant
@@ -157,6 +158,25 @@ class NavigatorTest : BaseTest() {
 
             // Verify Browse backstack is still intact
             assertEquals(Route.ViewJournalEntryDay(date = date), navigator.backstack.last())
+        }
+
+    @Test
+    fun testRequestAndConsumePendingBrowseDate() =
+        runTest(testDispatcher) {
+            val navigator =
+                Navigator(
+                    repository = repository,
+                    scope = backgroundScope,
+                    clock = clock,
+                )
+            assertNull(navigator.pendingBrowseDate)
+
+            val date = LocalDate(2025, 1, 12)
+            navigator.requestBrowseDate(date)
+            assertEquals(date, navigator.pendingBrowseDate)
+
+            navigator.consumePendingBrowseDate()
+            assertNull(navigator.pendingBrowseDate)
         }
 
     private suspend fun Navigator.awaitDestination(predicate: (Route) -> Boolean) {
