@@ -73,7 +73,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -105,7 +104,6 @@ import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.Tag
-import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
 import com.ramitsuri.notificationjournal.core.ui.components.Date
@@ -137,10 +135,8 @@ import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.alert
 import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.cancel
-import notificationjournal.core.generated.resources.delete_warning_message
 import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.no_items
-import notificationjournal.core.generated.resources.ok
 import notificationjournal.core.generated.resources.previous_day
 import notificationjournal.core.generated.resources.reconcile
 import notificationjournal.core.generated.resources.reconcile_anyway
@@ -179,7 +175,6 @@ fun JournalEntryScreen(
     onAssistantRequested: (() -> Unit)? = null,
     onReviewVoiceNote: ((VoiceNote) -> Unit)? = null,
 ) {
-    var journalEntryForDelete: JournalEntry? by rememberSaveable { mutableStateOf(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
 
@@ -213,14 +208,6 @@ fun JournalEntryScreen(
             clipboardManager.setText(AnnotatedString(state.contentForCopy))
             onEntryScreenAction(EntryScreenAction.Copy)
         }
-    }
-
-    if (journalEntryForDelete != null) {
-        DeleteDialog(
-            journalEntryForDelete = journalEntryForDelete,
-            onDismiss = { journalEntryForDelete = null },
-            onDayGroupAction = onDayGroupAction,
-        )
     }
 
     if (state.showUnlockConfirmDialog) {
@@ -507,21 +494,14 @@ fun JournalEntryScreen(
                                         allowNotify = state.allowNotify,
                                         isLocked = state.isLocked,
                                         highlight = state.highlight,
+                                        reorderingTag = state.reorderingTag,
                                         failingReconcileCheckCount = state.failingReconcileChecks.size,
                                         onFailingReconcileChecksClick = {
                                             onEntryScreenAction(EntryScreenAction.ShowFailingReconcileChecksDialog)
                                         },
                                         scrollConnection = scrollBehavior.nestedScrollConnection,
                                         showContent = showContent,
-                                        onAction = { action ->
-                                            when (action) {
-                                                is DayGroupAction.DeleteEntry -> {
-                                                    journalEntryForDelete = action.entry
-                                                }
-
-                                                else -> onDayGroupAction(action)
-                                            }
-                                        },
+                                        onAction = onDayGroupAction,
                                     )
                                 }
                             }
@@ -696,46 +676,6 @@ private fun DatePlaceholder(
             textAlign = TextAlign.Center,
         )
     }
-}
-
-@Composable
-private fun DeleteDialog(
-    journalEntryForDelete: JournalEntry?,
-    onDismiss: () -> Unit,
-    onDayGroupAction: (DayGroupAction) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Text(text = stringResource(Res.string.alert))
-        },
-        text = {
-            Text(stringResource(Res.string.delete_warning_message))
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    journalEntryForDelete?.let { forDeletion ->
-                        onDayGroupAction(DayGroupAction.DeleteEntry(forDeletion))
-                    }
-                    onDismiss()
-                },
-                shape = CircleShape,
-            ) {
-                Text(stringResource(Res.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                shape = CircleShape,
-            ) {
-                Text(stringResource(Res.string.cancel))
-            }
-        },
-    )
 }
 
 @Composable
@@ -1064,6 +1004,7 @@ private fun List(
     allowNotify: Boolean,
     isLocked: Boolean,
     highlight: EntryDayHighlight?,
+    reorderingTag: String?,
     failingReconcileCheckCount: Int,
     onFailingReconcileChecksClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1080,6 +1021,7 @@ private fun List(
         showEmptyTags = showEmptyTags,
         showConflictDiffInline = showConflictDiffInline,
         onAction = onAction,
+        reorderingTag = reorderingTag,
         config =
             if (isLocked) {
                 JournalEntryDayConfig.allDisabled.copy(showHeader = false)

@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -22,10 +23,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,22 +39,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowLeft
-import androidx.compose.material.icons.automirrored.filled.ArrowRight
-import androidx.compose.material.icons.automirrored.filled.KeyboardTab
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.CopyAll
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -65,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -100,7 +91,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
-import com.ramitsuri.notificationjournal.core.model.NotifyTime
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.TagGroup
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
@@ -123,12 +113,16 @@ import notificationjournal.core.generated.resources.conflict_this_device
 import notificationjournal.core.generated.resources.conflicts
 import notificationjournal.core.generated.resources.copy
 import notificationjournal.core.generated.resources.delete
-import notificationjournal.core.generated.resources.duplicate
+import notificationjournal.core.generated.resources.done
 import notificationjournal.core.generated.resources.menu_content_description
+import notificationjournal.core.generated.resources.move_down
+import notificationjournal.core.generated.resources.move_to_bottom
+import notificationjournal.core.generated.resources.move_to_top
+import notificationjournal.core.generated.resources.move_up
 import notificationjournal.core.generated.resources.next_day
-import notificationjournal.core.generated.resources.notify
 import notificationjournal.core.generated.resources.previous_day
 import notificationjournal.core.generated.resources.reconcile_checks_unmet_count
+import notificationjournal.core.generated.resources.reorder
 import notificationjournal.core.generated.resources.untagged
 import notificationjournal.core.generated.resources.upload
 import org.jetbrains.compose.resources.pluralStringResource
@@ -149,6 +143,7 @@ fun JournalEntryDay(
     allowNotify: Boolean,
     showContent: Boolean,
     onAction: (DayGroupAction) -> Unit,
+    reorderingTag: String? = null,
     failingReconcileCheckCount: Int = 0,
     onFailingReconcileChecksClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -249,6 +244,7 @@ fun JournalEntryDay(
                         allowNotify = allowNotify,
                         conflicts = conflicts,
                         highlightEntryId = highlightEntryId,
+                        reorderingTag = reorderingTag,
                         onAction = onAction,
                     )
                 }
@@ -268,12 +264,16 @@ private fun TagGroupCard(
     allowNotify: Boolean,
     conflicts: List<EntryConflict>,
     highlightEntryId: String?,
+    reorderingTag: String?,
     onAction: (DayGroupAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val entries = tagGroup.entries
     val isUntagged = Tag.isNoTag(tagGroup.tag)
     val palette = rememberTagPalette(tagGroup.tag, tags)
+
+    val isReordering = config.allowEdits && reorderingTag == tagGroup.tag && entries.size >= 2
+    val canReorder = config.allowEdits && config.allowTagMenu && entries.size >= 2
 
     val showAddButton =
         !isUntagged &&
@@ -287,6 +287,7 @@ private fun TagGroupCard(
 
     Card(
         shape = RoundedCornerShape(28.dp),
+        border = if (isReordering) BorderStroke(1.5.dp, cardFg.copy(alpha = 0.5f)) else null,
         colors =
             CardDefaults.cardColors(
                 containerColor = cardBg,
@@ -368,18 +369,49 @@ private fun TagGroupCard(
                     }
                 }
 
-                if (!isUntagged && config.allowTagMenu && entries.isNotEmpty()) {
-                    var showMenu by remember { mutableStateOf(false) }
-                    SubHeaderItemMenu(
-                        showMenu = showMenu,
-                        iconTint = cardFg.copy(alpha = 0.8f),
-                        onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
-                        onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
-                        onMenuButtonClicked = { showMenu = !showMenu },
-                        onMoveToNextDayRequested = { onAction(DayGroupAction.MoveTagGroupToNextDay(tagGroup)) },
-                        onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveTagGroupToPreviousDay(tagGroup)) },
-                        onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(tagGroup)) },
-                    )
+                if (isReordering) {
+                    TextButton(
+                        onClick = { onAction(DayGroupAction.ExitReorderMode) },
+                        shape = CircleShape,
+                        colors =
+                            ButtonDefaults.textButtonColors(
+                                containerColor = nestedBg,
+                                contentColor = cardFg,
+                            ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.done),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                } else if (config.allowTagMenu && (entries.isNotEmpty() || canReorder)) {
+                    if (!isUntagged && entries.isNotEmpty()) {
+                        var showMenu by remember { mutableStateOf(false) }
+                        SubHeaderItemMenu(
+                            showMenu = showMenu,
+                            iconTint = cardFg.copy(alpha = 0.8f),
+                            showReorder = canReorder,
+                            showGroupActions = true,
+                            onReorderRequested = { onAction(DayGroupAction.EnterReorderMode(tagGroup.tag)) },
+                            onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
+                            onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
+                            onMenuButtonClicked = { showMenu = !showMenu },
+                            onMoveToNextDayRequested = { onAction(DayGroupAction.MoveTagGroupToNextDay(tagGroup)) },
+                            onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveTagGroupToPreviousDay(tagGroup)) },
+                            onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(tagGroup)) },
+                        )
+                    } else if (isUntagged && canReorder) {
+                        var showMenu by remember { mutableStateOf(false) }
+                        SubHeaderItemMenu(
+                            showMenu = showMenu,
+                            iconTint = cardFg.copy(alpha = 0.8f),
+                            showReorder = true,
+                            showGroupActions = false,
+                            onReorderRequested = { onAction(DayGroupAction.EnterReorderMode(tagGroup.tag)) },
+                            onMenuButtonClicked = { showMenu = !showMenu },
+                        )
+                    }
                 }
             }
 
@@ -410,24 +442,17 @@ private fun TagGroupCard(
                             textColor = cardFg,
                             highlight = highlightEntryId == entry.id,
                             allowEdits = config.allowEdits,
-                            allowNotify = allowNotify,
+                            isReordering = isReordering,
+                            isFirst = entryIndex == 0,
+                            isLast = entryIndex == entries.lastIndex,
                             conflicts = conflicts.filter { it.entryId == entry.id },
                             onCopyRequested = { onAction(DayGroupAction.CopyEntry(entry)) },
-                            onDeleteRequested = { onAction(DayGroupAction.DeleteEntry(entry)) },
                             onEditRequested = { onAction(DayGroupAction.EditEntry(entry)) },
                             onMoveUpRequested = { onAction(DayGroupAction.MoveEntryUp(entry, tagGroup)) },
                             onMoveToTopRequested = { onAction(DayGroupAction.MoveEntryToTop(entry, tagGroup)) },
                             onMoveDownRequested = { onAction(DayGroupAction.MoveEntryDown(entry, tagGroup)) },
                             onMoveToBottomRequested = { onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup)) },
-                            tags = tags,
-                            selectedTag = entry.tag,
-                            onTagClicked = { onAction(DayGroupAction.EditTag(entry, it)) },
-                            onMoveToNextDayRequested = { onAction(DayGroupAction.MoveEntryToNextDay(entry)) },
-                            onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveEntryToPreviousDay(entry)) },
-                            onDuplicateRequested = { onAction(DayGroupAction.DuplicateEntry(entry)) },
-                            onUploadRequested = { onAction(DayGroupAction.UploadEntry(entry)) },
                             onConflictResolved = { onAction(DayGroupAction.ResolveConflict(entry, it)) },
-                            onNotifyTimePicked = { onAction(DayGroupAction.Notify(entry, it)) },
                             showConflictDiffInline = showConflictDiffInline,
                             modifier =
                                 Modifier
@@ -435,7 +460,7 @@ private fun TagGroupCard(
                                     .clip(tileShape)
                                     .background(nestedBg)
                                     .onKeyEvent {
-                                        if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits) {
+                                        if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits && !isReordering) {
                                             onAction(DayGroupAction.EditEntry(entry))
                                             true
                                         } else {
@@ -709,28 +734,21 @@ private fun ListItem(
     textColor: Color,
     highlight: Boolean,
     allowEdits: Boolean,
-    allowNotify: Boolean,
+    isReordering: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     conflicts: List<EntryConflict>,
     onCopyRequested: () -> Unit,
     onEditRequested: () -> Unit,
-    onDeleteRequested: () -> Unit,
     onMoveUpRequested: () -> Unit,
     onMoveToTopRequested: () -> Unit,
     onMoveDownRequested: () -> Unit,
     onMoveToBottomRequested: () -> Unit,
-    tags: List<Tag>,
-    selectedTag: String?,
-    onTagClicked: (String) -> Unit,
-    onMoveToNextDayRequested: () -> Unit,
-    onMoveToPreviousDayRequested: () -> Unit,
-    onDuplicateRequested: () -> Unit,
-    onUploadRequested: () -> Unit,
     onConflictResolved: (EntryConflict?) -> Unit,
-    onNotifyTimePicked: (Duration) -> Unit,
     showConflictDiffInline: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var showDetails by remember { mutableStateOf(false) }
+    var showReorderMenu by remember(isReordering) { mutableStateOf(false) }
     var showConflictResolutionDialog by remember { mutableStateOf(false) }
     val highlightColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
     val mutableInteractionSource = remember { MutableInteractionSource() }
@@ -760,8 +778,8 @@ private fun ListItem(
                         isPressed = true
                         when {
                             !allowEdits -> onCopyRequested()
-                            Tag.isNoTag(item.tag) -> onEditRequested()
-                            else -> showDetails = true
+                            isReordering -> showReorderMenu = true
+                            else -> onEditRequested()
                         }
                     },
                 ),
@@ -780,7 +798,7 @@ private fun ListItem(
                 color = textColor,
             )
         }
-        if (allowEdits && conflicts.isNotEmpty()) {
+        if (allowEdits && conflicts.isNotEmpty() && !isReordering) {
             IconButton(
                 onClick = { showConflictResolutionDialog = true },
                 modifier =
@@ -795,31 +813,61 @@ private fun ListItem(
                 )
             }
         }
+        if (isReordering) {
+            Box {
+                IconButton(
+                    onClick = { showReorderMenu = true },
+                    modifier =
+                        Modifier
+                            .size(40.dp)
+                            .padding(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(Res.string.menu_content_description),
+                        tint = textColor,
+                    )
+                }
+                DropdownMenu(
+                    expanded = showReorderMenu,
+                    onDismissRequest = { showReorderMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.move_up)) },
+                        enabled = !isFirst,
+                        onClick = {
+                            showReorderMenu = false
+                            onMoveUpRequested()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.move_down)) },
+                        enabled = !isLast,
+                        onClick = {
+                            showReorderMenu = false
+                            onMoveDownRequested()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.move_to_top)) },
+                        enabled = !isFirst,
+                        onClick = {
+                            showReorderMenu = false
+                            onMoveToTopRequested()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.move_to_bottom)) },
+                        enabled = !isLast,
+                        onClick = {
+                            showReorderMenu = false
+                            onMoveToBottomRequested()
+                        },
+                    )
+                }
+            }
+        }
     }
-
-    DetailsDialog(
-        allowEdits = allowEdits,
-        showDetails = showDetails,
-        text = item.text,
-        tags = tags,
-        selectedTag = selectedTag,
-        time = item.entryTime,
-        allowNotify = allowNotify,
-        onCopyRequested = onCopyRequested,
-        onEditRequested = onEditRequested,
-        onDeleteRequested = onDeleteRequested,
-        onMoveUpRequested = onMoveUpRequested,
-        onMoveToTopRequested = onMoveToTopRequested,
-        onMoveDownRequested = onMoveDownRequested,
-        onMoveToBottomRequested = onMoveToBottomRequested,
-        onMoveToNextDayRequested = onMoveToNextDayRequested,
-        onMoveToPreviousDayRequested = onMoveToPreviousDayRequested,
-        onTagClicked = { tag -> onTagClicked(tag) },
-        onDuplicateRequested = onDuplicateRequested,
-        onUploadRequested = onUploadRequested,
-        onDismiss = { showDetails = false },
-        onNotifyTimePicked = onNotifyTimePicked,
-    )
 
     ConflictResolutionDialog(
         showDialog = showConflictResolutionDialog,
@@ -971,378 +1019,18 @@ private fun EntryConflictView(
 }
 
 @Composable
-private fun DetailsDialog(
-    allowEdits: Boolean,
-    showDetails: Boolean,
-    text: String,
-    tags: List<Tag>,
-    selectedTag: String?,
-    time: LocalDateTime,
-    allowNotify: Boolean,
-    onCopyRequested: () -> Unit,
-    onEditRequested: () -> Unit,
-    onDeleteRequested: () -> Unit,
-    onMoveUpRequested: () -> Unit,
-    onMoveToTopRequested: () -> Unit,
-    onMoveDownRequested: () -> Unit,
-    onMoveToBottomRequested: () -> Unit,
-    onMoveToNextDayRequested: () -> Unit,
-    onMoveToPreviousDayRequested: () -> Unit,
-    onTagClicked: (String) -> Unit,
-    onDuplicateRequested: () -> Unit,
-    onUploadRequested: () -> Unit,
-    onDismiss: () -> Unit,
-    onNotifyTimePicked: (Duration) -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(showDetails, focusRequester) {
-        if (showDetails) {
-            focusRequester.requestFocus()
-        }
-    }
-
-    var showDate by remember { mutableStateOf(false) }
-    LaunchedEffect(showDate) {
-        if (showDate) {
-            delay(2000)
-            showDate = false
-        }
-    }
-
-    if (showDetails) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties =
-                DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    dismissOnClickOutside = true,
-                ),
-        ) {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.9f)
-                            .padding(20.dp)
-                            .focusRequester(focusRequester)
-                            .onKeyEvent {
-                                if (it.key == Key.E && it.type == KeyEventType.KeyUp && allowEdits) {
-                                    onDismiss()
-                                    onEditRequested()
-                                    true
-                                } else {
-                                    false
-                                }
-                            },
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        if (allowEdits) {
-                            CircleIconButton(
-                                onClick = onMoveToPreviousDayRequested,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowLeft,
-                                    contentDescription = stringResource(Res.string.previous_day),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.size(48.dp))
-                        }
-                        Text(
-                            text =
-                                if (showDate) {
-                                    dayMonthDate(toFormat = time.date)
-                                } else {
-                                    hourMinute(toFormat = time.time)
-                                },
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier =
-                                Modifier
-                                    .clickable {
-                                        showDate = !showDate
-                                    }.padding(8.dp),
-                        )
-                        if (allowEdits) {
-                            CircleIconButton(
-                                onClick = onMoveToNextDayRequested,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowRight,
-                                    contentDescription = stringResource(Res.string.next_day),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.size(48.dp))
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable(
-                                    enabled = allowEdits,
-                                    onClick = {
-                                        onDismiss()
-                                        onEditRequested()
-                                    },
-                                ).padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (allowNotify) {
-                            NotifyButton(onNotifyTimePicked = onNotifyTimePicked)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        tags.forEach { tag ->
-                            TagChip(
-                                tagValue = tag.value,
-                                selected = tag.value == selectedTag,
-                                enabled = allowEdits,
-                                onClick = {
-                                    onTagClicked(tag.value)
-                                    onDismiss()
-                                },
-                                orderedTags = tags,
-                                iconSize = 18.dp,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        TimeModifiers(
-                            onMoveDownRequested = {
-                                onMoveDownRequested()
-                                onDismiss()
-                            },
-                            onMoveToBottomRequested = {
-                                onMoveToBottomRequested()
-                                onDismiss()
-                            },
-                            onMoveUpRequested = {
-                                onMoveUpRequested()
-                                onDismiss()
-                            },
-                            onMoveToTopRequested = {
-                                onMoveToTopRequested()
-                                onDismiss()
-                            },
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        ButtonRow(
-                            onCopyRequested = {
-                                onCopyRequested()
-                                onDismiss()
-                            },
-                            onDeleteRequested = {
-                                onDeleteRequested()
-                                onDismiss()
-                            },
-                            onDuplicateRequested = {
-                                onDuplicateRequested()
-                                onDismiss()
-                            },
-                            onUploadRequested = {
-                                onUploadRequested()
-                                onDismiss()
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.NotifyButton(onNotifyTimePicked: (Duration) -> Unit) {
-    var showNotifyTimes by remember { mutableStateOf(false) }
-    Spacer(modifier = Modifier.weight(1f))
-    Box {
-        IconButton(
-            onClick = { showNotifyTimes = true },
-            modifier =
-                Modifier
-                    .size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Notifications,
-                contentDescription = stringResource(Res.string.notify),
-            )
-        }
-        DropdownMenu(
-            expanded = showNotifyTimes,
-            onDismissRequest = {
-                showNotifyTimes = false
-            },
-        ) {
-            NotifyTime.entries.forEach { notifyTime ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(notifyTime.res)) },
-                    onClick = {
-                        showNotifyTimes = false
-                        onNotifyTimePicked(notifyTime.duration)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeModifiers(
-    modifier: Modifier = Modifier,
-    onMoveUpRequested: () -> Unit,
-    onMoveToTopRequested: () -> Unit,
-    onMoveDownRequested: () -> Unit,
-    onMoveToBottomRequested: () -> Unit,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Button(
-                modifier = Modifier.weight(1f),
-                icon = Icons.AutoMirrored.Filled.KeyboardTab,
-                rotateDegrees = 90F,
-                onClick = onMoveToBottomRequested,
-            )
-            Button(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Filled.ArrowDownward,
-                onClick = onMoveDownRequested,
-            )
-            Button(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Filled.ArrowUpward,
-                onClick = onMoveUpRequested,
-            )
-            Button(
-                modifier = Modifier.weight(1f),
-                icon = Icons.AutoMirrored.Filled.KeyboardTab,
-                rotateDegrees = 270F,
-                onClick = onMoveToTopRequested,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Button(
-    icon: ImageVector,
-    contentDescription: String? = null,
-    rotateDegrees: Float? = null,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier =
-            modifier
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            modifier =
-                Modifier
-                    .size(24.dp)
-                    .padding(4.dp)
-                    .rotate(rotateDegrees ?: 0F),
-            imageVector = icon,
-            contentDescription = contentDescription,
-        )
-    }
-}
-
-@Composable
-private fun ButtonRow(
-    onCopyRequested: () -> Unit,
-    onDeleteRequested: () -> Unit,
-    onDuplicateRequested: () -> Unit,
-    onUploadRequested: () -> Unit,
-) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Button(
-            icon = Icons.Filled.ContentCopy,
-            contentDescription = stringResource(Res.string.copy),
-            onClick = onCopyRequested,
-            modifier =
-                Modifier
-                    .weight(1f),
-        )
-        Button(
-            icon = Icons.Filled.Delete,
-            contentDescription = stringResource(Res.string.delete),
-            onClick = onDeleteRequested,
-            modifier =
-                Modifier
-                    .weight(1f),
-        )
-        Button(
-            icon = Icons.Filled.CopyAll,
-            contentDescription = stringResource(Res.string.duplicate),
-            onClick = onDuplicateRequested,
-            modifier =
-                Modifier
-                    .weight(1f),
-        )
-        Button(
-            icon = Icons.Filled.Sync,
-            contentDescription = stringResource(Res.string.upload),
-            onClick = onUploadRequested,
-            modifier =
-                Modifier
-                    .weight(1f),
-        )
-    }
-}
-
-@Composable
 private fun SubHeaderItemMenu(
     showMenu: Boolean,
     iconTint: Color,
-    onCopyRequested: () -> Unit,
-    onDeleteRequested: () -> Unit,
-    onMenuButtonClicked: () -> Unit,
-    onMoveToNextDayRequested: () -> Unit,
-    onMoveToPreviousDayRequested: () -> Unit,
-    onUploadRequested: () -> Unit,
+    showReorder: Boolean = false,
+    showGroupActions: Boolean = true,
+    onReorderRequested: () -> Unit = {},
+    onCopyRequested: () -> Unit = {},
+    onDeleteRequested: () -> Unit = {},
+    onMenuButtonClicked: () -> Unit = {},
+    onMoveToNextDayRequested: () -> Unit = {},
+    onMoveToPreviousDayRequested: () -> Unit = {},
+    onUploadRequested: () -> Unit = {},
 ) {
     Box {
         CircleIconButton(
@@ -1364,41 +1052,52 @@ private fun SubHeaderItemMenu(
                 onMenuButtonClicked()
             },
         ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.copy)) },
-                onClick = {
-                    onMenuButtonClicked()
-                    onCopyRequested()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.next_day)) },
-                onClick = {
-                    onMenuButtonClicked()
-                    onMoveToNextDayRequested()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.previous_day)) },
-                onClick = {
-                    onMenuButtonClicked()
-                    onMoveToPreviousDayRequested()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.delete)) },
-                onClick = {
-                    onMenuButtonClicked()
-                    onDeleteRequested()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.upload)) },
-                onClick = {
-                    onMenuButtonClicked()
-                    onUploadRequested()
-                },
-            )
+            if (showReorder) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.reorder)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onReorderRequested()
+                    },
+                )
+            }
+            if (showGroupActions) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.copy)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onCopyRequested()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.next_day)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onMoveToNextDayRequested()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.previous_day)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onMoveToPreviousDayRequested()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.delete)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onDeleteRequested()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.upload)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onUploadRequested()
+                    },
+                )
+            }
         }
     }
 }
