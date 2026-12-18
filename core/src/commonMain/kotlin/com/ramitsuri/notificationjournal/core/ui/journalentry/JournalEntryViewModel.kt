@@ -43,12 +43,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 
 /**
  * ViewModel backing both Queue mode ([com.ramitsuri.notificationjournal.core.ui.nav.Route.JournalEntry])
@@ -112,6 +116,7 @@ class JournalEntryViewModel
         private val showFailingReconcileChecksDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
         private val isBrowseEditingUnlocked: MutableStateFlow<Boolean> = MutableStateFlow(false)
         private val showUnlockConfirmDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
+        private val reorderingTag: MutableStateFlow<String?> = MutableStateFlow(null)
 
         val state: StateFlow<ViewState> =
             combine(
@@ -131,6 +136,7 @@ class JournalEntryViewModel
                 reconcileCheckDao.getAllFlow(),
                 isBrowseEditingUnlocked,
                 showUnlockConfirmDialog,
+                reorderingTag,
             ) {
                 contentForCopy,
                 (date, entries),
@@ -146,6 +152,7 @@ class JournalEntryViewModel
                 reconcileChecks,
                 isBrowseEditingUnlocked,
                 showUnlockConfirmDialog,
+                rawReorderingTag,
                 ->
                 val entryIds = entries.map { it.id }
                 val dayGroup =
@@ -185,6 +192,14 @@ class JournalEntryViewModel
                             tagGroup.entries.isNotEmpty()
                         } &&
                         !isBrowseEditingUnlocked
+                val activeReorderingTag =
+                    rawReorderingTag?.takeIf { tag ->
+                        !isLocked &&
+                            (dayGroup.tagGroups.firstOrNull { it.tag == tag }?.entries?.size ?: 0) >= 2
+                    }
+                if (rawReorderingTag != null && activeReorderingTag == null) {
+                    reorderingTag.value = null
+                }
                 ViewState(
                     dayGroup = dayGroup,
                     selectedDate = date,
@@ -205,6 +220,7 @@ class JournalEntryViewModel
                     reconcileDialogState = reconcileDialogState,
                     highlight = highlight,
                     showUnlockConfirmDialog = showUnlockConfirmDialog,
+                    reorderingTag = activeReorderingTag,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -226,8 +242,25 @@ class JournalEntryViewModel
                 showFailingReconcileChecksDialog.value = false
                 isBrowseEditingUnlocked.value = false
                 showUnlockConfirmDialog.value = false
+                reorderingTag.value = null
             }
             selectedDate.value = clampedDate
+        }
+
+        fun enterReorderMode(tag: String) {
+            if (state.value.isLocked) {
+                return
+            }
+            val dayGroup = currentDayGroup ?: return
+            val tagGroup = dayGroup.tagGroups.firstOrNull { it.tag == tag } ?: return
+            if (tagGroup.entries.size < 2) {
+                return
+            }
+            reorderingTag.value = tag
+        }
+
+        fun exitReorderMode() {
+            reorderingTag.value = null
         }
 
         fun previousDay() {
@@ -288,13 +321,11 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val indexOfEntry = tagGroup.entries.indexOf(journalEntry)
-            if (indexOfEntry == -1 || indexOfEntry == tagGroup.entries.lastIndex) {
+            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
+            if (currentIndex == -1 || currentIndex >= tagGroup.entries.lastIndex) {
                 return
             }
-            val nextEntry = tagGroup.entries[indexOfEntry + 1]
-            val newDateTime = nextEntry.entryTime.plus(1.milliseconds)
-            setDate(journalEntry, newDateTime)
+            reorderEntry(journalEntry, tagGroup, currentIndex, currentIndex + 1)
         }
 
         // Move it to bottom of the list of entries that are ordered by ascending of display time
@@ -302,13 +333,11 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val indexOfEntry = tagGroup.entries.indexOf(journalEntry)
-            if (indexOfEntry == -1 || indexOfEntry == tagGroup.entries.lastIndex) {
+            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
+            if (currentIndex == -1 || currentIndex >= tagGroup.entries.lastIndex) {
                 return
             }
-            val lastEntry = tagGroup.entries.last()
-            val newDateTime = lastEntry.entryTime.plus(1.milliseconds)
-            setDate(journalEntry, newDateTime)
+            reorderEntry(journalEntry, tagGroup, currentIndex, tagGroup.entries.lastIndex)
         }
 
         // Move it up in the list of entries that are ordered by ascending of display time
@@ -316,13 +345,11 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val indexOfEntry = tagGroup.entries.indexOf(journalEntry)
-            if (indexOfEntry == -1 || indexOfEntry == 0) {
+            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
+            if (currentIndex <= 0) {
                 return
             }
-            val previousEntry = tagGroup.entries[indexOfEntry - 1]
-            val newDateTime = previousEntry.entryTime.minus(1.milliseconds)
-            setDate(journalEntry, newDateTime)
+            reorderEntry(journalEntry, tagGroup, currentIndex, currentIndex - 1)
         }
 
         // Move it to top of the list of entries that are ordered by ascending of display time
@@ -330,13 +357,88 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val indexOfEntry = tagGroup.entries.indexOf(journalEntry)
-            if (indexOfEntry == -1 || indexOfEntry == 0) {
+            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
+            if (currentIndex <= 0) {
                 return
             }
-            val firstEntry = tagGroup.entries.first()
-            val newDateTime = firstEntry.entryTime.minus(1.milliseconds)
-            setDate(journalEntry, newDateTime)
+            reorderEntry(journalEntry, tagGroup, currentIndex, 0)
+        }
+
+        private fun reorderEntry(
+            journalEntry: JournalEntry,
+            tagGroup: TagGroup,
+            currentIndex: Int,
+            targetIndex: Int,
+        ) {
+            val entries = tagGroup.entries
+            val reordered =
+                entries.toMutableList().apply {
+                    removeAt(currentIndex)
+                    add(targetIndex, journalEntry)
+                }
+            val day = journalEntry.entryTime.date
+            val dayStartMs =
+                LocalDateTime(day, LocalTime(0, 0, 0, 0)).toInstant(TimeZone.UTC).toEpochMilliseconds()
+            val dayEndMs =
+                LocalDateTime(day, LocalTime(23, 59, 59, 999_000_000)).toInstant(TimeZone.UTC).toEpochMilliseconds()
+
+            val originalMs = reordered.map { it.entryTime.toInstant(TimeZone.UTC).toEpochMilliseconds() }
+            val assignedMs = originalMs.toMutableList()
+
+            val desired =
+                when (targetIndex) {
+                    0 -> (assignedMs[1] - 1L).coerceAtLeast(dayStartMs)
+                    reordered.lastIndex -> (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
+                    else -> {
+                        if (targetIndex < currentIndex) {
+                            (assignedMs[targetIndex + 1] - 1L).coerceAtLeast(dayStartMs)
+                        } else {
+                            (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
+                        }
+                    }
+                }
+            assignedMs[targetIndex] = desired
+
+            var isStrictlyIncreasing = true
+            for (i in 1..assignedMs.lastIndex) {
+                if (assignedMs[i] <= assignedMs[i - 1]) {
+                    isStrictlyIncreasing = false
+                    break
+                }
+            }
+
+            if (!isStrictlyIncreasing) {
+                // Forward pass
+                for (i in 1..assignedMs.lastIndex) {
+                    if (assignedMs[i] <= assignedMs[i - 1]) {
+                        assignedMs[i] = (assignedMs[i - 1] + 1L).coerceAtMost(dayEndMs)
+                    }
+                }
+                // Backward pass
+                for (i in (assignedMs.lastIndex - 1) downTo 0) {
+                    if (assignedMs[i] >= assignedMs[i + 1]) {
+                        assignedMs[i] = (assignedMs[i + 1] - 1L).coerceAtLeast(dayStartMs)
+                    }
+                }
+            }
+
+            val changedEntries =
+                reordered.mapIndexedNotNull { index, entry ->
+                    val newTime = Instant.fromEpochMilliseconds(assignedMs[index]).toLocalDateTime(TimeZone.UTC)
+                    if (newTime != entry.entryTime) {
+                        entry.copy(entryTime = newTime, reconciled = false)
+                    } else {
+                        null
+                    }
+                }
+
+            if (changedEntries.isEmpty()) {
+                return
+            }
+
+            viewModelScope.launch {
+                repository.update(changedEntries)
+            }
         }
 
         fun moveToPreviousDay(tagGroup: TagGroup) {
@@ -567,6 +669,7 @@ class JournalEntryViewModel
                 if (isBrowseMode) {
                     isBrowseEditingUnlocked.value = false
                 }
+                reorderingTag.value = null
             }
         }
 
@@ -635,6 +738,7 @@ data class ViewState(
     val reconcileDialogState: ReconcileDialogState? = null,
     val highlight: EntryDayHighlight? = null,
     val showUnlockConfirmDialog: Boolean = false,
+    val reorderingTag: String? = null,
 ) {
     val pendingVoiceNotesCount: Int
         get() = voiceNotes.count { it.status == VoiceNoteStatus.PROCESSING }

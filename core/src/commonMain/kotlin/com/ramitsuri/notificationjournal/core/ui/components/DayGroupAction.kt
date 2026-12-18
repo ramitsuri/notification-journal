@@ -100,4 +100,10 @@ sealed interface DayGroupAction {
         val entry: JournalEntry,
         val conflict: EntryConflict?,
     ) : DayGroupAction
+
+    data class EnterReorderMode(
+        val tag: String,
+    ) : DayGroupAction
+
+    data object ExitReorderMode : DayGroupAction
 }

@@ -679,5 +679,13 @@ private fun handleDayGroupAction(
         is DayGroupAction.Notify -> {
             viewModel.notify(action.entry, action.inTime)
         }
+
+        is DayGroupAction.EnterReorderMode -> {
+            viewModel.enterReorderMode(action.tag)
+        }
+
+        is DayGroupAction.ExitReorderMode -> {
+            viewModel.exitReorderMode()
+        }
     }
 }
