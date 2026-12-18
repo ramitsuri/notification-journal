@@ -132,7 +132,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
-import notificationjournal.core.generated.resources.alert
 import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.cancel
 import notificationjournal.core.generated.resources.next_day

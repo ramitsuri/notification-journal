@@ -49,7 +49,6 @@ import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /**
@@ -188,8 +187,11 @@ class JournalEntryViewModel
                         !isBrowseEditingUnlocked
                 val activeReorderingTag =
                     rawReorderingTag?.takeIf { tag ->
-                        !isLocked &&
-                            (dayGroup.tagGroups.firstOrNull { it.tag == tag }?.entries?.size ?: 0) >= 2
+                        if (isLocked) {
+                            return@takeIf false
+                        }
+                        val tagGroup = dayGroup.tagGroups.firstOrNull { it.tag == tag } ?: return@takeIf false
+                        tagGroup.entries.size >= 2 && !tagGroup.hasConflicts(entryConflicts)
                     }
                 if (rawReorderingTag != null && activeReorderingTag == null) {
                     reorderingTag.value = null
@@ -246,7 +248,7 @@ class JournalEntryViewModel
             }
             val dayGroup = currentDayGroup ?: return
             val tagGroup = dayGroup.tagGroups.firstOrNull { it.tag == tag } ?: return
-            if (tagGroup.entries.size < 2) {
+            if (tagGroup.entries.size < 2 || tagGroup.hasConflicts(state.value.entryConflicts)) {
                 return
             }
             reorderingTag.value = tag
@@ -284,11 +286,9 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
-            if (currentIndex == -1 || currentIndex >= tagGroup.entries.lastIndex) {
-                return
+            reorderEntry(journalEntry, tagGroup) { currentIndex, lastIndex ->
+                if (currentIndex < lastIndex) currentIndex + 1 else currentIndex
             }
-            reorderEntry(journalEntry, tagGroup, currentIndex, currentIndex + 1)
         }
 
         // Move it to bottom of the list of entries that are ordered by ascending of display time
@@ -296,11 +296,7 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
-            if (currentIndex == -1 || currentIndex >= tagGroup.entries.lastIndex) {
-                return
-            }
-            reorderEntry(journalEntry, tagGroup, currentIndex, tagGroup.entries.lastIndex)
+            reorderEntry(journalEntry, tagGroup) { _, lastIndex -> lastIndex }
         }
 
         // Move it up in the list of entries that are ordered by ascending of display time
@@ -308,11 +304,9 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
-            if (currentIndex <= 0) {
-                return
+            reorderEntry(journalEntry, tagGroup) { currentIndex, _ ->
+                if (currentIndex > 0) currentIndex - 1 else currentIndex
             }
-            reorderEntry(journalEntry, tagGroup, currentIndex, currentIndex - 1)
         }
 
         // Move it to top of the list of entries that are ordered by ascending of display time
@@ -320,85 +314,35 @@ class JournalEntryViewModel
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
         ) {
-            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
-            if (currentIndex <= 0) {
-                return
-            }
-            reorderEntry(journalEntry, tagGroup, currentIndex, 0)
+            reorderEntry(journalEntry, tagGroup) { _, _ -> 0 }
         }
 
         private fun reorderEntry(
             journalEntry: JournalEntry,
             tagGroup: TagGroup,
-            currentIndex: Int,
-            targetIndex: Int,
+            targetIndexFor: (currentIndex: Int, lastIndex: Int) -> Int,
         ) {
-            val entries = tagGroup.entries
-            val reordered =
-                entries.toMutableList().apply {
-                    removeAt(currentIndex)
-                    add(targetIndex, journalEntry)
-                }
-            val day = journalEntry.entryTime.date
-            val dayStartMs =
-                LocalDateTime(day, LocalTime(0, 0, 0, 0)).toInstant(TimeZone.UTC).toEpochMilliseconds()
-            val dayEndMs =
-                LocalDateTime(day, LocalTime(23, 59, 59, 999_000_000)).toInstant(TimeZone.UTC).toEpochMilliseconds()
-
-            val originalMs = reordered.map { it.entryTime.toInstant(TimeZone.UTC).toEpochMilliseconds() }
-            val assignedMs = originalMs.toMutableList()
-
-            val desired =
-                when (targetIndex) {
-                    0 -> (assignedMs[1] - 1L).coerceAtLeast(dayStartMs)
-                    reordered.lastIndex -> (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
-                    else -> {
-                        if (targetIndex < currentIndex) {
-                            (assignedMs[targetIndex + 1] - 1L).coerceAtLeast(dayStartMs)
-                        } else {
-                            (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
-                        }
-                    }
-                }
-            assignedMs[targetIndex] = desired
-
-            var isStrictlyIncreasing = true
-            for (i in 1..assignedMs.lastIndex) {
-                if (assignedMs[i] <= assignedMs[i - 1]) {
-                    isStrictlyIncreasing = false
-                    break
-                }
+            if (tagGroup.hasConflicts(state.value.entryConflicts)) {
+                return
             }
-
-            if (!isStrictlyIncreasing) {
-                // Forward pass
-                for (i in 1..assignedMs.lastIndex) {
-                    if (assignedMs[i] <= assignedMs[i - 1]) {
-                        assignedMs[i] = (assignedMs[i - 1] + 1L).coerceAtMost(dayEndMs)
-                    }
-                }
-                // Backward pass
-                for (i in (assignedMs.lastIndex - 1) downTo 0) {
-                    if (assignedMs[i] >= assignedMs[i + 1]) {
-                        assignedMs[i] = (assignedMs[i + 1] - 1L).coerceAtLeast(dayStartMs)
-                    }
-                }
+            val currentIndex = tagGroup.entries.indexOfFirst { it.id == journalEntry.id }
+            if (currentIndex == -1) {
+                return
             }
-
+            val targetIndex = targetIndexFor(currentIndex, tagGroup.entries.lastIndex)
+            if (targetIndex == currentIndex) {
+                return
+            }
             val changedEntries =
-                reordered.mapIndexedNotNull { index, entry ->
-                    val newTime = Instant.fromEpochMilliseconds(assignedMs[index]).toLocalDateTime(TimeZone.UTC)
-                    if (newTime != entry.entryTime) {
-                        entry.copy(entryTime = newTime, reconciled = false)
-                    } else {
-                        null
-                    }
-                }
-
+                computeReorderedEntries(
+                    entries = tagGroup.entries,
+                    journalEntry = journalEntry,
+                    currentIndex = currentIndex,
+                    targetIndex = targetIndex,
+                )
             if (changedEntries.isEmpty()) {
                 return
             }
-
             viewModelScope.launch {
                 repository.update(changedEntries)
             }
@@ -705,4 +649,78 @@ sealed interface ReconcileDialogState {
         val date: LocalDate,
         val failedCheckSummaries: List<String>,
     ) : ReconcileDialogState
+}
+
+private fun TagGroup.hasConflicts(entryConflicts: List<EntryConflict>): Boolean {
+    if (entryConflicts.isEmpty()) {
+        return false
+    }
+    val entryIds = entries.map { it.id }.toSet()
+    return entryConflicts.any { it.entryId in entryIds }
+}
+
+private fun computeReorderedEntries(
+    entries: List<JournalEntry>,
+    journalEntry: JournalEntry,
+    currentIndex: Int,
+    targetIndex: Int,
+): List<JournalEntry> {
+    val reordered =
+        entries.toMutableList().apply {
+            removeAt(currentIndex)
+            add(targetIndex, journalEntry)
+        }
+    val day = journalEntry.entryTime.date
+    val dayStartMs =
+        LocalDateTime(day, LocalTime(0, 0, 0, 0)).toInstant(TimeZone.UTC).toEpochMilliseconds()
+    val dayEndMs =
+        LocalDateTime(day, LocalTime(23, 59, 59, 999_000_000)).toInstant(TimeZone.UTC).toEpochMilliseconds()
+
+    val assignedMs = reordered.map { it.entryTime.toInstant(TimeZone.UTC).toEpochMilliseconds() }.toMutableList()
+
+    val desired =
+        when (targetIndex) {
+            0 -> (assignedMs[1] - 1L).coerceAtLeast(dayStartMs)
+            reordered.lastIndex -> (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
+            else -> {
+                if (targetIndex < currentIndex) {
+                    (assignedMs[targetIndex + 1] - 1L).coerceAtLeast(dayStartMs)
+                } else {
+                    (assignedMs[targetIndex - 1] + 1L).coerceAtMost(dayEndMs)
+                }
+            }
+        }
+    assignedMs[targetIndex] = desired
+
+    var isStrictlyIncreasing = true
+    for (i in 1..assignedMs.lastIndex) {
+        if (assignedMs[i] <= assignedMs[i - 1]) {
+            isStrictlyIncreasing = false
+            break
+        }
+    }
+
+    if (!isStrictlyIncreasing) {
+        // Forward pass
+        for (i in 1..assignedMs.lastIndex) {
+            if (assignedMs[i] <= assignedMs[i - 1]) {
+                assignedMs[i] = (assignedMs[i - 1] + 1L).coerceAtMost(dayEndMs)
+            }
+        }
+        // Backward pass
+        for (i in (assignedMs.lastIndex - 1) downTo 0) {
+            if (assignedMs[i] >= assignedMs[i + 1]) {
+                assignedMs[i] = (assignedMs[i + 1] - 1L).coerceAtLeast(dayStartMs)
+            }
+        }
+    }
+
+    return reordered.mapIndexedNotNull { index, entry ->
+        val newTime = Instant.fromEpochMilliseconds(assignedMs[index]).toLocalDateTime(TimeZone.UTC)
+        if (newTime != entry.entryTime) {
+            entry.copy(entryTime = newTime, reconciled = false)
+        } else {
+            null
+        }
+    }
 }

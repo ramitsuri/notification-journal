@@ -68,8 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,7 +83,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -99,10 +96,8 @@ import com.ramitsuri.notificationjournal.core.ui.theme.green
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.ui.theme.red
 import com.ramitsuri.notificationjournal.core.ui.theme.rememberTagPalette
-import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.daySubheader
 import com.ramitsuri.notificationjournal.core.utils.getDiffAsAnnotatedText
-import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import com.ramitsuri.notificationjournal.core.utils.monthDayHourMinute
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
@@ -127,7 +122,6 @@ import notificationjournal.core.generated.resources.untagged
 import notificationjournal.core.generated.resources.upload
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Duration
 
 @Composable
 fun JournalEntryDay(
@@ -269,8 +263,13 @@ private fun TagGroupCard(
     val isUntagged = Tag.isNoTag(tagGroup.tag)
     val palette = rememberTagPalette(tagGroup.tag, tags)
 
-    val isReordering = config.allowEdits && reorderingTag == tagGroup.tag && entries.size >= 2
-    val canReorder = config.allowEdits && config.allowTagMenu && entries.size >= 2
+    val hasConflict =
+        remember(entries, conflicts) {
+            val entryIds = entries.map { it.id }.toSet()
+            conflicts.any { it.entryId in entryIds }
+        }
+    val isReordering = config.allowEdits && reorderingTag == tagGroup.tag && entries.size >= 2 && !hasConflict
+    val canReorder = config.allowEdits && config.allowTagMenu && entries.size >= 2 && !hasConflict
 
     val showAddButton =
         !isUntagged &&
@@ -383,32 +382,21 @@ private fun TagGroupCard(
                         )
                     }
                 } else if (config.allowTagMenu && (entries.isNotEmpty() || canReorder)) {
-                    if (!isUntagged && entries.isNotEmpty()) {
-                        var showMenu by remember { mutableStateOf(false) }
-                        SubHeaderItemMenu(
-                            showMenu = showMenu,
-                            iconTint = cardFg.copy(alpha = 0.8f),
-                            showReorder = canReorder,
-                            showGroupActions = true,
-                            onReorderRequested = { onAction(DayGroupAction.EnterReorderMode(tagGroup.tag)) },
-                            onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
-                            onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
-                            onMenuButtonClicked = { showMenu = !showMenu },
-                            onMoveToNextDayRequested = { onAction(DayGroupAction.MoveTagGroupToNextDay(tagGroup)) },
-                            onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveTagGroupToPreviousDay(tagGroup)) },
-                            onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(tagGroup)) },
-                        )
-                    } else if (isUntagged && canReorder) {
-                        var showMenu by remember { mutableStateOf(false) }
-                        SubHeaderItemMenu(
-                            showMenu = showMenu,
-                            iconTint = cardFg.copy(alpha = 0.8f),
-                            showReorder = true,
-                            showGroupActions = false,
-                            onReorderRequested = { onAction(DayGroupAction.EnterReorderMode(tagGroup.tag)) },
-                            onMenuButtonClicked = { showMenu = !showMenu },
-                        )
-                    }
+                    val showGroupActions = !isUntagged && entries.isNotEmpty()
+                    var showMenu by remember { mutableStateOf(false) }
+                    SubHeaderItemMenu(
+                        showMenu = showMenu,
+                        iconTint = cardFg.copy(alpha = 0.8f),
+                        showReorder = canReorder,
+                        showGroupActions = showGroupActions,
+                        onReorderRequested = { onAction(DayGroupAction.EnterReorderMode(tagGroup.tag)) },
+                        onCopyRequested = { onAction(DayGroupAction.CopyTagGroup(tagGroup)) },
+                        onDeleteRequested = { onAction(DayGroupAction.DeleteTagGroup(tagGroup)) },
+                        onMenuButtonClicked = { showMenu = !showMenu },
+                        onMoveToNextDayRequested = { onAction(DayGroupAction.MoveTagGroupToNextDay(tagGroup)) },
+                        onMoveToPreviousDayRequested = { onAction(DayGroupAction.MoveTagGroupToPreviousDay(tagGroup)) },
+                        onUploadRequested = { onAction(DayGroupAction.UploadTagGroup(tagGroup)) },
+                    )
                 }
             }
 
@@ -457,7 +445,11 @@ private fun TagGroupCard(
                                     .clip(tileShape)
                                     .background(nestedBg)
                                     .onKeyEvent {
-                                        if (it.key == Key.E && it.type == KeyEventType.KeyUp && config.allowEdits && !isReordering) {
+                                        if (it.key == Key.E &&
+                                            it.type == KeyEventType.KeyUp &&
+                                            config.allowEdits &&
+                                            !isReordering
+                                        ) {
                                             onAction(DayGroupAction.EditEntry(entry))
                                             true
                                         } else {
@@ -795,7 +787,7 @@ private fun ListItem(
                 color = textColor,
             )
         }
-        if (allowEdits && conflicts.isNotEmpty() && !isReordering) {
+        if (allowEdits && conflicts.isNotEmpty()) {
             IconButton(
                 onClick = { showConflictResolutionDialog = true },
                 modifier =
@@ -1019,15 +1011,15 @@ private fun EntryConflictView(
 private fun SubHeaderItemMenu(
     showMenu: Boolean,
     iconTint: Color,
-    showReorder: Boolean = false,
-    showGroupActions: Boolean = true,
-    onReorderRequested: () -> Unit = {},
-    onCopyRequested: () -> Unit = {},
-    onDeleteRequested: () -> Unit = {},
-    onMenuButtonClicked: () -> Unit = {},
-    onMoveToNextDayRequested: () -> Unit = {},
-    onMoveToPreviousDayRequested: () -> Unit = {},
-    onUploadRequested: () -> Unit = {},
+    showReorder: Boolean,
+    showGroupActions: Boolean,
+    onReorderRequested: () -> Unit,
+    onCopyRequested: () -> Unit,
+    onDeleteRequested: () -> Unit,
+    onMenuButtonClicked: () -> Unit,
+    onMoveToNextDayRequested: () -> Unit,
+    onMoveToPreviousDayRequested: () -> Unit,
+    onUploadRequested: () -> Unit,
 ) {
     Box {
         CircleIconButton(
@@ -1049,15 +1041,6 @@ private fun SubHeaderItemMenu(
                 onMenuButtonClicked()
             },
         ) {
-            if (showReorder) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.reorder)) },
-                    onClick = {
-                        onMenuButtonClicked()
-                        onReorderRequested()
-                    },
-                )
-            }
             if (showGroupActions) {
                 DropdownMenuItem(
                     text = { Text(stringResource(Res.string.copy)) },
@@ -1092,6 +1075,15 @@ private fun SubHeaderItemMenu(
                     onClick = {
                         onMenuButtonClicked()
                         onUploadRequested()
+                    },
+                )
+            }
+            if (showReorder) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(Res.string.reorder)) },
+                    onClick = {
+                        onMenuButtonClicked()
+                        onReorderRequested()
                     },
                 )
             }

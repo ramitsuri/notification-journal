@@ -952,8 +952,6 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-
-
     @Test
     fun `reordering reconciled entry sets reconciled false and date appears in not reconciled flow`() =
         runTest {
@@ -1121,8 +1119,6 @@ class JournalEntryViewModelTest : BaseTest() {
             collectJob.cancel()
         }
 
-
-
     @Test
     fun `moving tag group of reconciled entries to next day unreconciles source and destination dates`() =
         runTest {
@@ -1169,8 +1165,6 @@ class JournalEntryViewModelTest : BaseTest() {
             assertFalse(remainingEntry.reconciled)
             collectJob.cancel()
         }
-
-
 
     @Test
     fun `delete tag group of reconciled entries marks remaining entries on date unreconciled`() =
@@ -1810,13 +1804,15 @@ class JournalEntryViewModelTest : BaseTest() {
                     s.dayGroup?.date == testDate && s.dayGroup.tagGroups.any { it.entries.size == 2 }
                 }
             val tagGroup = state.dayGroup!!.tagGroups.first { it.tag == "Health" }
+            val firstEntry = tagGroup.entries[0]
+            val secondEntry = tagGroup.entries[1]
 
-            viewModel.moveUp(entryB, tagGroup)
+            viewModel.moveUp(secondEntry, tagGroup)
 
-            val loadedA = db.journalEntryDao().get("entry-a")!!
-            val loadedB = db.journalEntryDao().get("entry-b")!!
+            val loadedFirst = db.journalEntryDao().get(firstEntry.id)!!
+            val loadedSecond = db.journalEntryDao().get(secondEntry.id)!!
 
-            assertTrue(loadedB.entryTime < loadedA.entryTime)
+            assertTrue(loadedSecond.entryTime < loadedFirst.entryTime)
 
             collectJob.cancel()
         }
@@ -1882,16 +1878,18 @@ class JournalEntryViewModelTest : BaseTest() {
                     s.dayGroup?.date == testDate && s.dayGroup.tagGroups.any { it.entries.size == 2 }
                 }
             val tagGroup = state.dayGroup!!.tagGroups.first { it.tag == "Health" }
+            val firstEntry = tagGroup.entries[0]
+            val secondEntry = tagGroup.entries[1]
 
-            viewModel.moveUp(entry2, tagGroup)
+            viewModel.moveUp(secondEntry, tagGroup)
             testScheduler.advanceUntilIdle()
 
-            val loaded1 = db.journalEntryDao().get("e1")!!
-            val loaded2 = db.journalEntryDao().get("e2")!!
+            val loadedFirst = db.journalEntryDao().get(firstEntry.id)!!
+            val loadedSecond = db.journalEntryDao().get(secondEntry.id)!!
 
-            assertEquals(testDate, loaded1.entryTime.date)
-            assertEquals(testDate, loaded2.entryTime.date)
-            assertTrue(loaded2.entryTime < loaded1.entryTime)
+            assertEquals(testDate, loadedFirst.entryTime.date)
+            assertEquals(testDate, loadedSecond.entryTime.date)
+            assertTrue(loadedSecond.entryTime < loadedFirst.entryTime)
 
             collectJob.cancel()
         }
@@ -1915,16 +1913,18 @@ class JournalEntryViewModelTest : BaseTest() {
                     s.dayGroup?.date == testDate && s.dayGroup.tagGroups.any { it.entries.size == 2 }
                 }
             val tagGroup = state.dayGroup!!.tagGroups.first { it.tag == "Health" }
+            val firstEntry = tagGroup.entries[0]
+            val secondEntry = tagGroup.entries[1]
 
-            viewModel.moveDown(entry1, tagGroup)
+            viewModel.moveDown(firstEntry, tagGroup)
             testScheduler.advanceUntilIdle()
 
-            val loaded1 = db.journalEntryDao().get("e1")!!
-            val loaded2 = db.journalEntryDao().get("e2")!!
+            val loadedFirst = db.journalEntryDao().get(firstEntry.id)!!
+            val loadedSecond = db.journalEntryDao().get(secondEntry.id)!!
 
-            assertEquals(testDate, loaded1.entryTime.date)
-            assertEquals(testDate, loaded2.entryTime.date)
-            assertTrue(loaded2.entryTime < loaded1.entryTime)
+            assertEquals(testDate, loadedFirst.entryTime.date)
+            assertEquals(testDate, loadedSecond.entryTime.date)
+            assertTrue(loadedSecond.entryTime < loadedFirst.entryTime)
 
             collectJob.cancel()
         }
@@ -1935,51 +1935,141 @@ class JournalEntryViewModelTest : BaseTest() {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
             db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
             db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Work"))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-3", order = 3, value = "Solo"))
 
-            val entryH1 = JournalEntry(id = "h1", entryTime = LocalDateTime(2025, 1, 7, 9, 0), text = "h1", tag = "Health")
-            val entryH2 = JournalEntry(id = "h2", entryTime = LocalDateTime(2025, 1, 7, 10, 0), text = "h2", tag = "Health")
-            val entryW1 = JournalEntry(id = "w1", entryTime = LocalDateTime(2025, 1, 7, 11, 0), text = "w1", tag = "Work")
-            val entryW2 = JournalEntry(id = "w2", entryTime = LocalDateTime(2025, 1, 7, 12, 0), text = "w2", tag = "Work")
-            db.journalEntryDao().insert(listOf(entryH1, entryH2, entryW1, entryW2))
+            val entryH1 =
+                JournalEntry(
+                    id = "h1",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "h1",
+                    tag = "Health",
+                    reconciled = true,
+                )
+            val entryH2 =
+                JournalEntry(
+                    id = "h2",
+                    entryTime = LocalDateTime(2025, 1, 7, 10, 0),
+                    text = "h2",
+                    tag = "Health",
+                    reconciled = true,
+                )
+            val entryW1 =
+                JournalEntry(
+                    id = "w1",
+                    entryTime = LocalDateTime(2025, 1, 7, 11, 0),
+                    text = "w1",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            val entryW2 =
+                JournalEntry(
+                    id = "w2",
+                    entryTime = LocalDateTime(2025, 1, 7, 12, 0),
+                    text = "w2",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            val entrySolo =
+                JournalEntry(
+                    id = "s1",
+                    entryTime = LocalDateTime(2025, 1, 7, 13, 0),
+                    text = "s1",
+                    tag = "Solo",
+                    reconciled = true,
+                )
+            val entryU1 =
+                JournalEntry(
+                    id = "u1",
+                    entryTime = LocalDateTime(2025, 1, 7, 14, 0),
+                    text = "u1",
+                    tag = Tag.NO_TAG.value,
+                    reconciled = true,
+                )
+            val entryU2 =
+                JournalEntry(
+                    id = "u2",
+                    entryTime = LocalDateTime(2025, 1, 7, 15, 0),
+                    text = "u2",
+                    tag = Tag.NO_TAG.value,
+                    reconciled = true,
+                )
+            db.journalEntryDao().insert(listOf(entryH1, entryH2, entryW1, entryW2, entrySolo, entryU1, entryU2))
 
-            // Test 1: enterReorderMode when locked in Browse mode is rejected
+            // Test 1: Browse mode rejects reorder while locked and auto-exits when re-locked on reconcile
             val browseViewModel = createViewModel(mode = JournalEntryViewModel.Mode.Browse(testDate))
-            val collectBrowse = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { browseViewModel.state.collect {} }
+            val collectBrowse =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { browseViewModel.state.collect {} }
             browseViewModel.state.first { it.isLocked }
             browseViewModel.enterReorderMode("Health")
             assertNull(browseViewModel.state.value.reorderingTag)
+
+            browseViewModel.confirmUnlock()
+            browseViewModel.state.first { !it.isLocked }
+            browseViewModel.enterReorderMode("Health")
+            assertEquals("Health", browseViewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
+            // Tag entries to satisfy reconcile blocker check, then reconcile to re-lock Browse mode
+            repository.update(entryU1.copy(tag = "Health"))
+            repository.update(entryU2.copy(tag = "Health"))
+            browseViewModel.state.first { it.dayGroup?.untaggedCount == 0 }
+            browseViewModel.onReconcile()
+            val relockedState = browseViewModel.state.first { it.isLocked }
+            assertNull(relockedState.reorderingTag)
             collectBrowse.cancel()
 
-            // Test 2: Queue mode enterReorderMode and switching active tags
-            val viewModel = createViewModel()
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
-            viewModel.state.first { it.dayGroup?.date == testDate && it.dayGroup.tagGroups.size >= 2 }
+            // Restore untagged entries for Queue mode checks
+            repository.update(entryU1.copy(tag = Tag.NO_TAG.value, reconciled = true))
+            repository.update(entryU2.copy(tag = Tag.NO_TAG.value, reconciled = true))
 
-            // Rejected if tag group has < 2 entries
+            // Test 2: Queue mode enterReorderMode, Untagged, switching tags, and exitReorderMode with zero DB writes
+            val viewModel = createViewModel()
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            viewModel.state.first {
+                it.dayGroup?.date == testDate && it.dayGroup.tagGroups.size >= 4 && it.dayGroup.untaggedCount == 2
+            }
+
+            // Rejected if tag group does not exist or has < 2 entries
             viewModel.enterReorderMode("NonExistentTag")
             assertNull(viewModel.state.value.reorderingTag)
+            viewModel.enterReorderMode("Solo")
+            assertNull(viewModel.state.value.reorderingTag)
 
-            // Enter reorder mode for Health
+            // Enter reorder mode for Untagged
+            viewModel.enterReorderMode(Tag.NO_TAG.value)
+            assertEquals(
+                Tag.NO_TAG.value,
+                viewModel.state.first { it.reorderingTag == Tag.NO_TAG.value }.reorderingTag,
+            )
+
+            // Enter reorder mode for Health (replaces Untagged)
             viewModel.enterReorderMode("Health")
-            assertEquals("Health", viewModel.state.first { it.reorderingTag != null }.reorderingTag)
+            assertEquals("Health", viewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
 
-            // Switch active reorder tag to Work
+            // exitReorderMode clears reorderingTag with zero DB writes
+            viewModel.exitReorderMode()
+            assertNull(viewModel.state.first { it.reorderingTag == null }.reorderingTag)
+            testScheduler.advanceUntilIdle()
+            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
+            assertTrue(db.journalEntryDao().get("h1")!!.reconciled)
+            assertTrue(db.journalEntryDao().get("h2")!!.reconciled)
+
+            // Switch active reorder tag from Health to Work
+            viewModel.enterReorderMode("Health")
+            assertEquals("Health", viewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
             viewModel.enterReorderMode("Work")
             assertEquals("Work", viewModel.state.first { it.reorderingTag == "Work" }.reorderingTag)
 
             // Reordering while reorderingTag is active keeps reorderingTag set
-            val workGroup = viewModel.state.value.dayGroup!!.tagGroups.first { it.tag == "Work" }
+            val workGroup =
+                viewModel.state.value.dayGroup!!
+                    .tagGroups
+                    .first { it.tag == "Work" }
             viewModel.moveUp(entryW2, workGroup)
             assertEquals("Work", viewModel.state.value.reorderingTag)
 
-            // exitReorderMode clears reorderingTag with zero DB writes
-            viewModel.exitReorderMode()
-            val exitState = viewModel.state.first { it.reorderingTag == null }
-            assertNull(exitState.reorderingTag)
-
             // Test 3: Auto-exit on date change
             viewModel.enterReorderMode("Health")
-            assertEquals("Health", viewModel.state.first { it.reorderingTag != null }.reorderingTag)
+            assertEquals("Health", viewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
             viewModel.onDateSelected(LocalDate(2025, 1, 6))
             assertNull(viewModel.state.first { it.dayGroup?.date == LocalDate(2025, 1, 6) }.reorderingTag)
 
@@ -1988,17 +2078,134 @@ class JournalEntryViewModelTest : BaseTest() {
             viewModel.state.first { it.dayGroup?.date == testDate }
 
             // Test 4: Auto-exit on reconcile
+            repository.update(entryU1.copy(tag = "Health"))
+            repository.update(entryU2.copy(tag = "Health"))
+            viewModel.state.first { it.dayGroup?.untaggedCount == 0 }
             viewModel.enterReorderMode("Health")
-            assertEquals("Health", viewModel.state.first { it.reorderingTag != null }.reorderingTag)
+            assertEquals("Health", viewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
             viewModel.onReconcile()
-            viewModel.state.first { db.journalEntryDao().get("h1")!!.reconciled }
+            viewModel.state.first { it.reorderingTag == null && db.journalEntryDao().get("w2")!!.reconciled }
             assertNull(viewModel.state.value.reorderingTag)
 
             // Test 5: Auto-exit when tag group entries drop below 2
             viewModel.enterReorderMode("Work")
-            assertEquals("Work", viewModel.state.first { it.reorderingTag != null }.reorderingTag)
+            assertEquals("Work", viewModel.state.first { it.reorderingTag == "Work" }.reorderingTag)
             repository.delete(entryW1)
-            assertNull(viewModel.state.first { it.dayGroup?.tagGroups?.firstOrNull { g -> g.tag == "Work" }?.entries?.size == 1 }.reorderingTag)
+            assertNull(
+                viewModel.state
+                    .first {
+                        it.dayGroup
+                            ?.tagGroups
+                            ?.firstOrNull { g -> g.tag == "Work" }
+                            ?.entries
+                            ?.size == 1
+                    }.reorderingTag,
+            )
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `reordering is blocked when tag group has unresolved conflict and resumes once cleared`() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-1", order = 1, value = "Health"))
+            db.tagsDao().insertIfPossible(Tag(id = "tag-2", order = 2, value = "Work"))
+
+            val entryH1 =
+                JournalEntry(
+                    id = "h1",
+                    entryTime = LocalDateTime(2025, 1, 7, 9, 0),
+                    text = "h1",
+                    tag = "Health",
+                    reconciled = true,
+                )
+            val entryH2 =
+                JournalEntry(
+                    id = "h2",
+                    entryTime = LocalDateTime(2025, 1, 7, 10, 0),
+                    text = "h2",
+                    tag = "Health",
+                    reconciled = true,
+                )
+            val entryW1 =
+                JournalEntry(
+                    id = "w1",
+                    entryTime = LocalDateTime(2025, 1, 7, 11, 0),
+                    text = "w1",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            val entryW2 =
+                JournalEntry(
+                    id = "w2",
+                    entryTime = LocalDateTime(2025, 1, 7, 12, 0),
+                    text = "w2",
+                    tag = "Work",
+                    reconciled = true,
+                )
+            db.journalEntryDao().insert(listOf(entryH1, entryH2, entryW1, entryW2))
+
+            val conflict =
+                EntryConflict(
+                    id = "conflict-h1",
+                    entryId = "h1",
+                    entryTime = entryH1.entryTime,
+                    text = "h1 remote",
+                    tag = "Health",
+                    senderName = "Phone",
+                )
+            db.entryConflictDao().insert(conflict)
+
+            val viewModel = createViewModel()
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+            val loadedState =
+                viewModel.state.first {
+                    it.dayGroup?.date == testDate && it.entryConflicts.isNotEmpty()
+                }
+            val healthGroup = loadedState.dayGroup!!.tagGroups.first { it.tag == "Health" }
+
+            // Cannot enter reorder mode for tag group with conflict
+            viewModel.enterReorderMode("Health")
+            assertNull(viewModel.state.value.reorderingTag)
+
+            // Direct move calls are no-ops with zero DB writes
+            viewModel.moveUp(entryH2, healthGroup)
+            viewModel.moveDown(entryH1, healthGroup)
+            viewModel.moveToTop(entryH2, healthGroup)
+            viewModel.moveToBottom(entryH1, healthGroup)
+            testScheduler.advanceUntilIdle()
+            assertTrue(repository.getNotReconciledDatesFlow().first().isEmpty())
+            assertEquals(entryH1.entryTime, db.journalEntryDao().get("h1")!!.entryTime)
+            assertEquals(entryH2.entryTime, db.journalEntryDao().get("h2")!!.entryTime)
+
+            // Unconflicted tag group can still enter reorder mode
+            viewModel.enterReorderMode("Work")
+            assertEquals("Work", viewModel.state.first { it.reorderingTag == "Work" }.reorderingTag)
+
+            // Auto-exits reorder mode if a conflict arrives for the active tag group
+            val workConflict =
+                EntryConflict(
+                    id = "conflict-w1",
+                    entryId = "w1",
+                    entryTime = entryW1.entryTime,
+                    text = "w1 remote",
+                    tag = "Work",
+                    senderName = "Phone",
+                )
+            db.entryConflictDao().insert(workConflict)
+            assertNull(
+                viewModel.state
+                    .first { it.entryConflicts.any { c -> c.entryId == "w1" } }
+                    .reorderingTag,
+            )
+
+            // Clearing the conflict allows entering reorder mode again
+            viewModel.resolveConflict(entryH1, null)
+            viewModel.state.first { s -> s.entryConflicts.none { it.entryId == "h1" } }
+            viewModel.enterReorderMode("Health")
+            assertEquals("Health", viewModel.state.first { it.reorderingTag == "Health" }.reorderingTag)
 
             collectJob.cancel()
         }
