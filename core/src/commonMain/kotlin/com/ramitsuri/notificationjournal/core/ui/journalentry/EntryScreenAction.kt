@@ -17,7 +17,9 @@ sealed interface EntryScreenAction {
 
     data object NavToSearch : EntryScreenAction
 
-    data object NavToViewJournalEntryDay : EntryScreenAction
+    data class NavToViewJournalEntryDay(
+        val date: LocalDate,
+    ) : EntryScreenAction
 
     data object NavBack : EntryScreenAction
 

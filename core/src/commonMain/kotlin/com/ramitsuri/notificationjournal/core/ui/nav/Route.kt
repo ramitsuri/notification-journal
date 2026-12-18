@@ -94,7 +94,7 @@ sealed interface Route : NavKey {
     @Serializable
     data class ViewJournalEntryDay(
         @SerialName("date")
-        val date: LocalDate? = null,
+        val date: LocalDate,
         @SerialName("entry_id")
         val entryId: String? = null,
     ) : Route

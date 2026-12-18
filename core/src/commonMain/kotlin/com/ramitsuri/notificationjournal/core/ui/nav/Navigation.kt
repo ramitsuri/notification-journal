@@ -104,8 +104,8 @@ fun NavGraph(
                         navigator.selectDate(it)
                     },
                     onResetReceiveHelper = viewModel::resetReceiveHelper,
-                    onViewByDate = {
-                        navigator.navigate(Route.ViewJournalEntryDay())
+                    onViewByDate = { date ->
+                        navigator.navigate(Route.ViewJournalEntryDay(date = date))
                     },
                     onReconcileAll = viewModel::onReconcileAll,
                     onConfirmReconcileAllAnyway = viewModel::confirmReconcileAllAnyway,
@@ -191,7 +191,7 @@ fun NavGraph(
                             }
 
                             is EntryScreenAction.NavToViewJournalEntryDay -> {
-                                navigator.navigate(Route.ViewJournalEntryDay())
+                                navigator.navigate(Route.ViewJournalEntryDay(date = action.date))
                             }
 
                             is EntryScreenAction.NavBack -> {

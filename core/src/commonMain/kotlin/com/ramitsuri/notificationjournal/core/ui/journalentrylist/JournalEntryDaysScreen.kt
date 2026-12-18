@@ -67,6 +67,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.DateWithCount
+import com.ramitsuri.notificationjournal.core.ui.components.Date
 import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
@@ -76,6 +77,8 @@ import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.dayOfWeek
 import com.ramitsuri.notificationjournal.core.utils.monthDateYear
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.app_name
 import notificationjournal.core.generated.resources.cancel
@@ -92,6 +95,7 @@ import notificationjournal.core.generated.resources.verify_all
 import notificationjournal.core.generated.resources.verifying
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 
 @Composable
 fun JournalEntryDaysScreen(
@@ -106,7 +110,7 @@ fun JournalEntryDaysScreen(
     onSettingsClicked: () -> Unit,
     onSearchClicked: () -> Unit,
     onResetReceiveHelper: () -> Unit,
-    onViewByDate: () -> Unit,
+    onViewByDate: (LocalDate) -> Unit,
     onSyncClicked: () -> Unit,
     onReconcileAll: (uploadOnSuccess: Boolean) -> Unit,
     onConfirmReconcileAllAnyway: () -> Unit,
@@ -114,6 +118,7 @@ fun JournalEntryDaysScreen(
     onVerifyClicked: () -> Unit,
 ) {
     var showReconcileAllConfirmation by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     // The view needs to be focussed for it to receive keyboard events
     val focusRequester = rememberShortcutsFocusRequester(state.dateWithCountList, enabled = ownsKeyboardShortcuts)
     Scaffold(
@@ -188,7 +193,7 @@ fun JournalEntryDaysScreen(
                 notUploadedCount = state.notUploadedCount,
                 showToolbarActions = showToolbarActions,
                 onResetReceiveHelper = onResetReceiveHelper,
-                onViewByDate = onViewByDate,
+                onViewByDate = { showDatePicker = true },
                 onSearchClicked = onSearchClicked,
                 onSettingsClicked = onSettingsClicked,
                 onSyncClicked = onSyncClicked,
@@ -203,6 +208,20 @@ fun JournalEntryDaysScreen(
                 onAddClicked = onAddClicked,
                 onAssistantClicked = onAssistantClicked,
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        if (showDatePicker) {
+            val today = state.todayDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault())
+            Date(
+                selectedDate = state.selectedDate ?: today,
+                allowedSelections = LocalDate(1970, 1, 1)..today,
+                onDismiss = { showDatePicker = false },
+                onResetDate = { },
+                onResetDateToToday = null,
+                onDateSelected = { pickedDate ->
+                    showDatePicker = false
+                    onViewByDate(pickedDate)
+                },
             )
         }
         ReconcileAllConfirmationDialog(

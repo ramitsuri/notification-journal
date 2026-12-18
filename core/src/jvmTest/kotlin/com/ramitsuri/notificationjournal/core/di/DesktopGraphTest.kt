@@ -50,7 +50,7 @@ class DesktopGraphTest {
             assertNotNull(
                 graph.viewJournalEntryDayViewModelFactory.create(
                     com.ramitsuri.notificationjournal.core.ui.nav.Route
-                        .ViewJournalEntryDay(),
+                        .ViewJournalEntryDay(date = kotlinx.datetime.LocalDate(2025, 1, 1)),
                 ),
             )
             assertNotNull(graph.journalEntryViewModelFactory)

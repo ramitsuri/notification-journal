@@ -41,11 +41,14 @@ import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDay
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfig
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.no_items
 import notificationjournal.core.generated.resources.view_journal_entry_day
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 
 @Composable
 fun ViewJournalEntryDayScreen(
@@ -63,7 +66,7 @@ fun ViewJournalEntryDayScreen(
             onContentCopied()
         }
     }
-    var showDatePicker by remember(state.dayGroup) { mutableStateOf(state.dayGroup == null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier =
@@ -161,8 +164,10 @@ fun ViewJournalEntryDayScreen(
         }
     }
     if (showDatePicker) {
+        val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
         Date(
-            selectedDate = state.selectedDate,
+            selectedDate = state.selectedDate ?: today,
+            allowedSelections = LocalDate(1970, 1, 1)..today,
             onDismiss = { showDatePicker = false },
             onResetDate = { },
             onResetDateToToday = null,

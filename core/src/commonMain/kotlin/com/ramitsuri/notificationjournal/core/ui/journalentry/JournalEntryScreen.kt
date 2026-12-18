@@ -88,6 +88,7 @@ import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
+import com.ramitsuri.notificationjournal.core.ui.components.Date
 import com.ramitsuri.notificationjournal.core.ui.components.DayGroupAction
 import com.ramitsuri.notificationjournal.core.ui.components.DayStatusBadges
 import com.ramitsuri.notificationjournal.core.ui.components.FailingReconcileChecksDialog
@@ -104,6 +105,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.alert
 import notificationjournal.core.generated.resources.back
@@ -115,6 +118,7 @@ import notificationjournal.core.generated.resources.reconcile_anyway
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
+import kotlin.time.Clock
 
 @Composable
 fun JournalEntryScreen(
@@ -131,6 +135,7 @@ fun JournalEntryScreen(
     onReviewVoiceNote: ((VoiceNote) -> Unit)? = null,
 ) {
     var journalEntryForDelete: JournalEntry? by rememberSaveable { mutableStateOf(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
 
     val focusManager = LocalFocusManager.current
@@ -328,13 +333,28 @@ fun JournalEntryScreen(
                 },
                 onReconcileClicked = { onDayGroupAction(DayGroupAction.ReconcileDayGroup) },
                 onSyncDayClicked = { onDayGroupAction(DayGroupAction.UploadDayGroup) },
-                onViewByDate = { onEntryScreenAction(EntryScreenAction.NavToViewJournalEntryDay) },
+                onViewByDate = { showDatePicker = true },
                 onBackClick = { onEntryScreenAction(EntryScreenAction.NavBack) },
                 onSyncClicked = { onEntryScreenAction(EntryScreenAction.Sync) },
                 onSettingsClicked = { onEntryScreenAction(EntryScreenAction.NavToSettings) },
                 onSearchClicked = { onEntryScreenAction(EntryScreenAction.NavToSearch) },
                 onResetReceiveHelper = { onEntryScreenAction(EntryScreenAction.ResetReceiveHelper) },
             )
+
+            if (showDatePicker) {
+                val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+                Date(
+                    selectedDate = selectedDate,
+                    allowedSelections = LocalDate(1970, 1, 1)..today,
+                    onDismiss = { showDatePicker = false },
+                    onResetDate = { },
+                    onResetDateToToday = null,
+                    onDateSelected = { pickedDate ->
+                        showDatePicker = false
+                        onEntryScreenAction(EntryScreenAction.NavToViewJournalEntryDay(pickedDate))
+                    },
+                )
+            }
 
             VoiceNotesBanner(
                 state = state,
