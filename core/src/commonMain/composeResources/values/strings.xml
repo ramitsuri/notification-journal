@@ -12,6 +12,8 @@
     <string name="add_entry_content_description">Add</string>
     <string name="add_entry_save_and_add_another">Add another</string>
     <string name="add_entry_save">Save</string>
+    <string name="entry_text_placeholder">Write an entry…</string>
+    <string name="add_to_dictionary">Add to dictionary</string>
     <string name="menu_content_description">Menu</string>
     <string name="no_items">No items</string>
     <string name="now">Now</string>

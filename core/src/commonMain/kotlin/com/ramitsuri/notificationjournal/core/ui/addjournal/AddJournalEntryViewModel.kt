@@ -13,6 +13,7 @@ import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplat
 import com.ramitsuri.notificationjournal.core.model.template.getShortcutTemplates
 import com.ramitsuri.notificationjournal.core.repository.JournalRepository
 import com.ramitsuri.notificationjournal.core.spellcheck.SpellChecker
+import com.ramitsuri.notificationjournal.core.spellcheck.replaceMisspelledWord
 import com.ramitsuri.notificationjournal.core.ui.nav.Route
 import com.ramitsuri.notificationjournal.core.utils.Constants
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
@@ -208,17 +209,7 @@ class AddJournalEntryViewModel
             word: String,
             correction: String,
         ) {
-            _state.value.textFieldState.apply {
-                var startIndexForSearch = 0
-                var start = text.indexOf(string = word, startIndex = startIndexForSearch)
-                while (start >= 0) {
-                    edit {
-                        replace(start, start + word.length, correction)
-                    }
-                    startIndexForSearch = start + word.length
-                    start = text.indexOf(string = word, startIndex = startIndexForSearch)
-                }
-            }
+            _state.value.textFieldState.replaceMisspelledWord(word = word, correction = correction)
         }
 
         fun addDictionaryWord(word: String) {
