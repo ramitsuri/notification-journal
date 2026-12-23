@@ -10,12 +10,9 @@ internal data class MisspelledWordMatch(
     val range: IntRange,
 )
 
-internal fun findMisspelledWordMatches(
-    text: CharSequence,
-    incorrectWords: Set<String>,
-): List<MisspelledWordMatch> {
-    if (text.isEmpty() || incorrectWords.isEmpty()) {
-        return emptyList()
+internal fun buildMisspelledWordsRegex(incorrectWords: Set<String>): Regex? {
+    if (incorrectWords.isEmpty()) {
+        return null
     }
     val pattern =
         incorrectWords
@@ -24,10 +21,25 @@ internal fun findMisspelledWordMatches(
                 Regex.escape(it)
             }
     return Regex(pattern)
+}
+
+internal fun findMisspelledWordMatches(
+    text: CharSequence,
+    regex: Regex?,
+): List<MisspelledWordMatch> {
+    if (text.isEmpty() || regex == null) {
+        return emptyList()
+    }
+    return regex
         .findAll(text)
         .map { MisspelledWordMatch(word = it.value, range = it.range) }
         .toList()
 }
+
+internal fun findMisspelledWordMatches(
+    text: CharSequence,
+    incorrectWords: Set<String>,
+): List<MisspelledWordMatch> = findMisspelledWordMatches(text, buildMisspelledWordsRegex(incorrectWords))
 
 internal fun findActiveMisspelledWord(
     matches: List<MisspelledWordMatch>,

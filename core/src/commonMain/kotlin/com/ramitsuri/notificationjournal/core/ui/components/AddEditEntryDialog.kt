@@ -119,6 +119,7 @@ import com.ramitsuri.notificationjournal.core.model.NotifyTime
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
 import com.ramitsuri.notificationjournal.core.spellcheck.MisspelledWordMatch
+import com.ramitsuri.notificationjournal.core.spellcheck.buildMisspelledWordsRegex
 import com.ramitsuri.notificationjournal.core.spellcheck.findActiveMisspelledWord
 import com.ramitsuri.notificationjournal.core.spellcheck.findMisspelledWordMatches
 import com.ramitsuri.notificationjournal.core.spellcheck.findTappedMisspelledWord
@@ -1190,9 +1191,13 @@ private fun TextField(
 ) {
     val textScrollState = rememberScrollState()
     var textLayoutResult by remember(textState) { mutableStateOf<TextLayoutResult?>(null) }
+    val misspelledWordsRegex =
+        remember(textCorrections.keys) {
+            buildMisspelledWordsRegex(textCorrections.keys)
+        }
     val incorrectWordMatches =
-        remember(textState.text, textCorrections) {
-            findMisspelledWordMatches(textState.text, textCorrections.keys)
+        remember(textState.text, misspelledWordsRegex) {
+            findMisspelledWordMatches(textState.text, misspelledWordsRegex)
         }
     var activeMatch by remember(textState) { mutableStateOf<MisspelledWordMatch?>(null) }
     var lastTapMark by remember(textState) { mutableStateOf<TimeMark?>(null) }
@@ -1240,6 +1245,43 @@ private fun TextField(
     val errorBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
     val activeErrorTextColor = MaterialTheme.colorScheme.onErrorContainer
     val activeErrorBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+    val currentMisspelledWordsRegex by rememberUpdatedState(misspelledWordsRegex)
+    val currentErrorTextColor by rememberUpdatedState(errorTextColor)
+    val currentErrorBgColor by rememberUpdatedState(errorBgColor)
+    val currentActiveErrorTextColor by rememberUpdatedState(activeErrorTextColor)
+    val currentActiveErrorBgColor by rememberUpdatedState(activeErrorBgColor)
+    // Keep a single OutputTransformation instance per textState so BasicTextField does not
+    // recreate TransformedTextFieldState and restart the IME session when matches or colors change.
+    val spellCheckOutputTransformation =
+        remember(textState) {
+            OutputTransformation {
+                val regex = currentMisspelledWordsRegex ?: return@OutputTransformation
+                if (originalText.isEmpty()) {
+                    return@OutputTransformation
+                }
+                val currentActive = activeMatch
+                regex.findAll(originalText).forEach { result ->
+                    val range = result.range
+                    val end = minOf(range.last, originalText.lastIndex)
+                    if (range.first <= end) {
+                        val isActive =
+                            currentActive != null &&
+                                currentActive.word == result.value &&
+                                currentActive.range == range
+                        addStyle(
+                            spanStyle =
+                                SpanStyle(
+                                    color = if (isActive) currentActiveErrorTextColor else currentErrorTextColor,
+                                    background = if (isActive) currentActiveErrorBgColor else currentErrorBgColor,
+                                    textDecoration = TextDecoration.Underline,
+                                ),
+                            start = range.first,
+                            end = end + 1,
+                        )
+                    }
+                }
+            }
+        }
     val textStyle =
         MaterialTheme.typography.bodyLarge
             .copy(color = fgColor, fontSize = fontSize)
@@ -1264,25 +1306,7 @@ private fun TextField(
                 onTextLayout = { getResult ->
                     textLayoutResult = getResult()
                 },
-                outputTransformation =
-                    OutputTransformation {
-                        incorrectWordMatches.forEach { match ->
-                            val end = minOf(match.range.last, originalText.lastIndex)
-                            if (match.range.first <= end) {
-                                val isActive = match == activeMatch
-                                addStyle(
-                                    spanStyle =
-                                        SpanStyle(
-                                            color = if (isActive) activeErrorTextColor else errorTextColor,
-                                            background = if (isActive) activeErrorBgColor else errorBgColor,
-                                            textDecoration = TextDecoration.Underline,
-                                        ),
-                                    start = match.range.first,
-                                    end = end + 1,
-                                )
-                            }
-                        }
-                    },
+                outputTransformation = spellCheckOutputTransformation,
                 keyboardOptions =
                     KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
