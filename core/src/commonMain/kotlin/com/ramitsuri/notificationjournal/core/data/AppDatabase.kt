@@ -23,9 +23,11 @@ import com.ramitsuri.notificationjournal.core.data.migrations.MigrationFrom6To7
 import com.ramitsuri.notificationjournal.core.data.migrations.MigrationFrom7To8
 import com.ramitsuri.notificationjournal.core.data.migrations.MigrationFrom8To9
 import com.ramitsuri.notificationjournal.core.data.migrations.MigrationFrom9To10
+import com.ramitsuri.notificationjournal.core.data.migrations.MigrationFrom18To19
 import com.ramitsuri.notificationjournal.core.log.LogData
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
+import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.template.JournalEntryTemplate
@@ -43,8 +45,9 @@ import kotlinx.coroutines.Dispatchers
         VoiceNote::class,
         LogData::class,
         ReconcileCheck::class,
+        ReferenceNote::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -64,6 +67,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun logDao(): LogDao
 
     abstract fun reconcileCheckDao(): ReconcileCheckDao
+
+    abstract fun referenceNoteDao(): ReferenceNoteDao
 
     companion object {
         fun getDatabase(builder: () -> Builder<AppDatabase>): AppDatabase =
@@ -87,6 +92,7 @@ abstract class AppDatabase : RoomDatabase() {
                 .addMigrations(MigrationFrom15To16())
                 .addMigrations(MigrationFrom16To17())
                 .addMigrations(MigrationFrom17To18())
+                .addMigrations(MigrationFrom18To19())
                 .build()
     }
 }

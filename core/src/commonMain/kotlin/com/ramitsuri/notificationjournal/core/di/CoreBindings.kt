@@ -9,6 +9,7 @@ import com.ramitsuri.notificationjournal.core.data.JournalEntryDao
 import com.ramitsuri.notificationjournal.core.data.JournalEntryTemplateDao
 import com.ramitsuri.notificationjournal.core.data.LogDao
 import com.ramitsuri.notificationjournal.core.data.ReconcileCheckDao
+import com.ramitsuri.notificationjournal.core.data.ReferenceNoteDao
 import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.data.VoiceNoteDao
 import com.ramitsuri.notificationjournal.core.data.dictionary.DictionaryDao
@@ -67,6 +68,9 @@ object CoreBindings {
 
     @Provides
     fun provideReconcileCheckDao(db: AppDatabase): ReconcileCheckDao = db.reconcileCheckDao()
+
+    @Provides
+    fun provideReferenceNoteDao(db: AppDatabase): ReferenceNoteDao = db.referenceNoteDao()
 
     @Provides
     @SingleIn(AppScope::class)
