@@ -772,7 +772,7 @@ private fun Toolbar(
                             .then(dateClickModifier)
                             .padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier =
