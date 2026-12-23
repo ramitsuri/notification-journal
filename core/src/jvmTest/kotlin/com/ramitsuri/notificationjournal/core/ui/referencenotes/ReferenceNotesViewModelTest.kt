@@ -3,6 +3,7 @@ package com.ramitsuri.notificationjournal.core.ui.referencenotes
 import com.ramitsuri.notificationjournal.core.data.AppDatabase
 import com.ramitsuri.notificationjournal.core.data.getTestDb
 import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
+import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import com.ramitsuri.notificationjournal.core.utils.TestClock
 import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
 import kotlinx.coroutines.flow.first
@@ -30,7 +31,8 @@ class ReferenceNotesViewModelTest {
         testClock = TestClock()
         testClock.now = Instant.parse("2025-01-01T10:00:00Z")
         dataSendHelper = TestDataSendHelper()
-        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock, dataSendHelper)
+        val prefManager = PrefManager(com.ramitsuri.notificationjournal.core.utils.testJson, com.ramitsuri.notificationjournal.core.utils.getTestDataKeyValueStore())
+        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock, dataSendHelper, prefManager, null)
         viewModel = ReferenceNotesViewModel(repository)
     }
 

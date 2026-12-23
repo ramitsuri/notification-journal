@@ -2245,7 +2245,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 dataReceiveHelper = dataReceiveHelper,
                 dataSendHelper = dataSendHelper,
                 repository = repository,
-                referenceNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper),
+                referenceNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper, prefManager, null),
                 tagsDao = db.tagsDao(),
                 templatesDao = db.templateDao(),
                 reconcileCheckDao = reconcileCheckDao,

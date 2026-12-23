@@ -75,14 +75,13 @@ class AppLifecycleCoordinatorTest {
         val db = getTestDb()
         val dataSendHelper = TestDataSendHelper()
         val clock = TestClock()
-        val refNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper)
-
         val file = tempDir.resolve("${java.util.UUID.randomUUID()}.preferences_pb").toOkioPath()
         val keyValueStore = com.ramitsuri.notificationjournal.core.utils.DataStoreKeyValueStore(
             androidx.datastore.preferences.core.PreferenceDataStoreFactory.createWithPath(produceFile = { file }),
         )
         val encryptionHelper = EncryptionHelper(keyValueStore)
         val prefManager = PrefManager(testJson, keyValueStore)
+        val refNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper, prefManager, null)
         val webSocketHelper = WebSocketHelper(
             json = testJson,
             httpClient = HttpClient { install(WebSockets) },
@@ -148,14 +147,13 @@ class AppLifecycleCoordinatorTest {
         val dataSendHelper = TestDataSendHelper()
         val clock = TestClock()
         clock.now = Instant.parse("2025-01-01T10:00:00Z")
-        val refNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper)
-
         val file = tempDir.resolve("${java.util.UUID.randomUUID()}.preferences_pb").toOkioPath()
         val keyValueStore = com.ramitsuri.notificationjournal.core.utils.DataStoreKeyValueStore(
             androidx.datastore.preferences.core.PreferenceDataStoreFactory.createWithPath(produceFile = { file }),
         )
         val encryptionHelper = EncryptionHelper(keyValueStore)
         val prefManager = PrefManager(testJson, keyValueStore)
+        val refNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper, prefManager, null)
         val webSocketHelper = WebSocketHelper(
             json = testJson,
             httpClient = HttpClient { install(WebSockets) },

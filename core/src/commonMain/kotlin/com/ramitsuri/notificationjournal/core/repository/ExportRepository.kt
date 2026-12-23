@@ -8,4 +8,9 @@ interface ExportRepository {
         forDate: LocalDate,
         content: String,
     )
+
+    suspend fun exportReferenceNotes(
+        baseDir: String,
+        content: String,
+    )
 }

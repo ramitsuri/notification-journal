@@ -6,9 +6,12 @@ import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReferenceNoteGroup
 import com.ramitsuri.notificationjournal.core.model.sync.Entity
 import com.ramitsuri.notificationjournal.core.network.DataSendHelper
+import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -19,6 +22,8 @@ class ReferenceNoteRepository(
     private val dao: ReferenceNoteDao,
     private val clock: Clock,
     private val dataSendHelper: DataSendHelper,
+    private val prefManager: PrefManager,
+    private val exportRepository: ExportRepository?,
 ) {
     fun observeActive(): Flow<List<ReferenceNote>> = dao.getActiveFlow()
 
@@ -60,6 +65,7 @@ class ReferenceNoteRepository(
         )
         dao.upsert(note)
         attemptUpload(listOf(note))
+        exportIfConfigured()
         return note
     }
 
@@ -91,6 +97,7 @@ class ReferenceNoteRepository(
         )
         dao.upsert(updatedNote)
         attemptUpload(listOf(updatedNote))
+        exportIfConfigured()
         return updatedNote
     }
 
@@ -108,6 +115,7 @@ class ReferenceNoteRepository(
         )
         dao.upsert(deletedNote)
         attemptUpload(listOf(deletedNote))
+        exportIfConfigured()
         return true
     }
 
@@ -141,12 +149,13 @@ class ReferenceNoteRepository(
 
         dao.upsertAll(updatedNotes)
         attemptUpload(updatedNotes)
+        exportIfConfigured()
         return updatedNotes.size
     }
 
     suspend fun uploadAll() {
         val notUploaded = dao.getNotUploaded()
-        co.touchlab.kermit.Logger.withTag("ReferenceNoteRepo").i { "uploadAll found ${notUploaded.size} un-uploaded notes" }
+        co.touchlab.kermit.Logger.withTag(TAG).i { "uploadAll found ${notUploaded.size} un-uploaded notes" }
         if (notUploaded.isEmpty()) {
             return
         }
@@ -168,13 +177,16 @@ class ReferenceNoteRepository(
 
         val toUpsert = mutableListOf<ReferenceNote>()
         var hasLocalWinnersToPush = false
+        var hasIncomingMutations = false
 
         for (incoming in incomingNotes) {
             val local = existingNotesMap[incoming.id]
             if (local == null) {
                 toUpsert.add(incoming.copy(uploaded = true))
+                hasIncomingMutations = true
             } else if (incoming.updatedAt > local.updatedAt) {
                 toUpsert.add(incoming.copy(uploaded = true))
+                hasIncomingMutations = true
             } else if (incoming.updatedAt < local.updatedAt) {
                 val fieldsDiffer = local.topic != incoming.topic ||
                     local.text != incoming.text ||
@@ -191,8 +203,30 @@ class ReferenceNoteRepository(
             dao.upsertAll(toUpsert)
         }
 
+        if (hasIncomingMutations) {
+            exportIfConfigured()
+        }
+
         if (hasLocalWinnersToPush) {
             runCatching { uploadAll() }
+        }
+    }
+
+    private suspend fun exportIfConfigured() {
+        val exportRepo = exportRepository ?: return
+        try {
+            val baseDir = prefManager.getExportDirectory().first()
+            if (baseDir.isBlank()) {
+                co.touchlab.kermit.Logger.withTag(TAG).w { "Export base directory is blank" }
+                return
+            }
+            val activeNotes = dao.getActive()
+            val content = ReferenceNoteGroup.formatForExport(activeNotes)
+            exportRepo.exportReferenceNotes(baseDir = baseDir, content = content)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            co.touchlab.kermit.Logger.withTag(TAG).e(e) { "Failed to export reference notes" }
         }
     }
 
@@ -204,5 +238,9 @@ class ReferenceNoteRepository(
                 dao.markUploadedIfUnchanged(note.id, note.updatedAt)
             }
         }
+    }
+
+    companion object {
+        private const val TAG = "ReferenceNoteRepo"
     }
 }

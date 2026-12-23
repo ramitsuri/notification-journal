@@ -3,10 +3,14 @@ package com.ramitsuri.notificationjournal.core.repository
 import com.ramitsuri.notificationjournal.core.data.getTestDb
 import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.sync.Entity
+import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import com.ramitsuri.notificationjournal.core.utils.TestClock
 import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
+import com.ramitsuri.notificationjournal.core.utils.getTestDataKeyValueStore
+import com.ramitsuri.notificationjournal.core.utils.testJson
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,22 +19,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.time.Instant
-import kotlin.uuid.Uuid
 
 class ReferenceNoteRepositoryTest {
     private lateinit var repository: ReferenceNoteRepository
     private lateinit var testClock: TestClock
     private lateinit var db: com.ramitsuri.notificationjournal.core.data.AppDatabase
     private lateinit var dataSendHelper: TestDataSendHelper
+    private lateinit var prefManager: PrefManager
+    private lateinit var fakeExportRepository: FakeExportRepository
 
     @Before
-    fun setUp() {
+    fun setUp() = runTest {
         db = getTestDb()
         testClock = TestClock()
         testClock.now = Instant.parse("2025-01-01T10:00:00Z")
         dataSendHelper = TestDataSendHelper()
         dataSendHelper.sendSuccessful = false
-        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock, dataSendHelper)
+        prefManager = PrefManager(testJson, getTestDataKeyValueStore())
+        prefManager.setExportDirectory("/test/export/dir")
+        fakeExportRepository = FakeExportRepository()
+        repository = ReferenceNoteRepository(
+            dao = db.referenceNoteDao(),
+            clock = testClock,
+            dataSendHelper = dataSendHelper,
+            prefManager = prefManager,
+            exportRepository = fakeExportRepository,
+        )
     }
 
     @Test
@@ -439,5 +453,159 @@ class ReferenceNoteRepositoryTest {
         val result = db.referenceNoteDao().getById(localNote.id)!!
         assertEquals("Local Text", result.text)
         assertEquals(0, dataSendHelper.sendReferenceNotesCallCount)
+    }
+
+    @Test
+    fun `create update and delete trigger exportReferenceNotes once with updated content`() = runTest {
+        fakeExportRepository.reset()
+
+        // Create
+        val note = repository.create("Topic A", "Note 1")!!
+        assertEquals(1, fakeExportRepository.exportCount)
+        assertEquals("/test/export/dir", fakeExportRepository.lastBaseDir)
+        assertEquals("# Reference Notes\n## Topic A\n- Note 1\n", fakeExportRepository.lastContent)
+
+        // Update
+        repository.update(note.id, "Topic A", "Updated 1")!!
+        assertEquals(2, fakeExportRepository.exportCount)
+        assertEquals("# Reference Notes\n## Topic A\n- Updated 1\n", fakeExportRepository.lastContent)
+
+        // Delete
+        repository.delete(note.id)
+        assertEquals(3, fakeExportRepository.exportCount)
+        assertEquals("# Reference Notes\n", fakeExportRepository.lastContent)
+    }
+
+    @Test
+    fun `deleting last active note rewrites reference-notes md to header only`() = runTest {
+        val note = repository.create("Topic A", "Note 1")!!
+        repository.delete(note.id)
+        assertEquals("# Reference Notes\n", fakeExportRepository.lastContent)
+    }
+
+    @Test
+    fun `renameTopic on multiple notes triggers export once for whole batch`() = runTest {
+        repository.create("Topic A", "Note 1")
+        repository.create("Topic A", "Note 2")
+        fakeExportRepository.reset()
+
+        val count = repository.renameTopic("Topic A", "Topic B")
+        assertEquals(2, count)
+        assertEquals(1, fakeExportRepository.exportCount)
+        val content = fakeExportRepository.lastContent!!
+        assertTrue(content.contains("## Topic B\n"))
+        assertTrue(content.contains("- Note 1\n"))
+        assertTrue(content.contains("- Note 2\n"))
+    }
+
+    @Test
+    fun `handlePayload triggers export once when remote rows mutate local state and zero times for equal-timestamp or stale-only payloads`() = runTest {
+        val now = Instant.parse("2025-01-01T10:00:00Z")
+        val remoteNote = ReferenceNote(
+            id = "remote-1",
+            topic = "Topic 1",
+            text = "Text 1",
+            createdAt = now,
+            updatedAt = now,
+            deleted = false,
+            uploaded = false,
+        )
+
+        fakeExportRepository.reset()
+        // Incoming inserted note -> mutates local state -> export count 1
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(remoteNote)))
+        assertEquals(1, fakeExportRepository.exportCount)
+
+        fakeExportRepository.reset()
+        // Payload with equal updatedAt -> no mutation -> export count 0
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(remoteNote)))
+        assertEquals(0, fakeExportRepository.exportCount)
+
+        fakeExportRepository.reset()
+        // Payload with stale updatedAt -> no mutation from remote -> export count 0
+        val staleRemote = remoteNote.copy(
+            text = "Stale Text",
+            updatedAt = Instant.parse("2025-01-01T09:00:00Z"),
+        )
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(staleRemote)))
+        assertEquals(0, fakeExportRepository.exportCount)
+    }
+
+    @Test
+    fun `blank exportDirectory skips export`() = runTest {
+        prefManager.setExportDirectory("   ")
+        fakeExportRepository.reset()
+
+        repository.create("Topic", "Text")
+        assertEquals(0, fakeExportRepository.exportCount)
+    }
+
+    @Test
+    fun `null exportRepository skips export without error`() = runTest {
+        val nullRepo = ReferenceNoteRepository(
+            dao = db.referenceNoteDao(),
+            clock = testClock,
+            dataSendHelper = dataSendHelper,
+            prefManager = prefManager,
+            exportRepository = null,
+        )
+
+        val note = nullRepo.create("Topic", "Text")
+        assertNotNull(note)
+    }
+
+    @Test
+    fun `exception thrown by exportReferenceNotes does not fail operations`() = runTest {
+        fakeExportRepository.shouldThrow = true
+
+        val note = repository.create("Topic A", "Note 1")
+        assertNotNull(note)
+
+        val updated = repository.update(note!!.id, "Topic A", "Updated Note 1")
+        assertNotNull(updated)
+
+        val renameCount = repository.renameTopic("Topic A", "Topic B")
+        assertEquals(1, renameCount)
+
+        val deleted = repository.delete(note.id)
+        assertTrue(deleted)
+
+        val remoteNote = ReferenceNote(
+            id = "remote-fail-test",
+            topic = "Topic C",
+            text = "Text C",
+            createdAt = Instant.parse("2025-01-01T10:00:00Z"),
+            updatedAt = Instant.parse("2025-01-01T10:00:00Z"),
+            deleted = false,
+            uploaded = false,
+        )
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(remoteNote)))
+        assertNotNull(db.referenceNoteDao().getById("remote-fail-test"))
+    }
+}
+
+private class FakeExportRepository : ExportRepository {
+    var exportCount = 0
+    var lastBaseDir: String? = null
+    var lastContent: String? = null
+    var shouldThrow = false
+
+    override suspend fun export(baseDir: String, forDate: LocalDate, content: String) {
+    }
+
+    override suspend fun exportReferenceNotes(baseDir: String, content: String) {
+        if (shouldThrow) {
+            throw RuntimeException("Export failed!")
+        }
+        exportCount++
+        lastBaseDir = baseDir
+        lastContent = content
+    }
+
+    fun reset() {
+        exportCount = 0
+        lastBaseDir = null
+        lastContent = null
+        shouldThrow = false
     }
 }
