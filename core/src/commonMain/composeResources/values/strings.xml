@@ -282,4 +282,15 @@
     <string name="settings_work_mac_unpair">Unpair</string>
     <string name="settings_work_mac_dialog_desc">Pair with your Work Mac app to quickly capture thoughts via your Mac's menu bar.</string>
     <string name="close">Close</string>
+
+    <string name="reference_notes">Reference notes</string>
+    <string name="reference_notes_empty">No reference notes yet</string>
+    <string name="reference_note_add_title">Add Reference Note</string>
+    <string name="reference_note_edit_title">Edit Reference Note</string>
+    <string name="reference_note_topic_label">Topic</string>
+    <string name="reference_note_text_label">Text</string>
+    <string name="reference_note_delete_confirm_title">Delete reference note?</string>
+    <string name="reference_note_delete_confirm_message">This reference note will be deleted.</string>
+    <string name="discard">Discard</string>
+    <string name="save">Save</string>
 </resources>

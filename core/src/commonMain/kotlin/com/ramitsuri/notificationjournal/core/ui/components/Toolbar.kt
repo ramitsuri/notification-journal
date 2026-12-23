@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LinkOff
@@ -46,6 +47,7 @@ import notificationjournal.core.generated.resources.go_to_date
 import notificationjournal.core.generated.resources.more
 import notificationjournal.core.generated.resources.reconcile
 import notificationjournal.core.generated.resources.reconnect
+import notificationjournal.core.generated.resources.reference_notes
 import notificationjournal.core.generated.resources.search
 import notificationjournal.core.generated.resources.settings
 import notificationjournal.core.generated.resources.sync_day
@@ -111,6 +113,7 @@ fun JournalToolbarActions(
     onViewByDate: () -> Unit,
     onSyncClicked: () -> Unit,
     onResetReceiveHelper: () -> Unit,
+    onReferenceNotesClicked: () -> Unit,
     onSearchClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
     modifier: Modifier = Modifier,
@@ -138,6 +141,18 @@ fun JournalToolbarActions(
             isConnected = isConnected,
             onClick = onResetReceiveHelper,
         )
+        CircleIconButton(
+            onClick = onReferenceNotesClicked,
+            circleSize = 32.dp,
+            touchTargetSize = 34.dp,
+            containerColor = Color.Transparent,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Bookmarks,
+                contentDescription = stringResource(Res.string.reference_notes),
+                modifier = Modifier.size(18.dp),
+            )
+        }
         CircleIconButton(
             onClick = onSearchClicked,
             circleSize = 32.dp,

@@ -58,6 +58,7 @@ class DesktopGraphTest {
             assertNotNull(graph.tagsViewModel)
             assertNotNull(graph.templatesViewModel)
             assertNotNull(graph.reconcileChecksViewModel)
+            assertNotNull(graph.referenceNotesViewModel)
             assertNotNull(graph.logScreenViewModel)
             assertNotNull(graph.logWriter)
             assertNotNull(graph.encryptionHelper)

@@ -38,6 +38,8 @@ import com.ramitsuri.notificationjournal.core.ui.log.LogScreen
 import com.ramitsuri.notificationjournal.core.ui.log.LogScreenViewModel
 import com.ramitsuri.notificationjournal.core.ui.reconcilechecks.ReconcileChecksScreen
 import com.ramitsuri.notificationjournal.core.ui.reconcilechecks.ReconcileChecksViewModel
+import com.ramitsuri.notificationjournal.core.ui.referencenotes.ReferenceNotesScreen
+import com.ramitsuri.notificationjournal.core.ui.referencenotes.ReferenceNotesViewModel
 import com.ramitsuri.notificationjournal.core.ui.search.SearchScreen
 import com.ramitsuri.notificationjournal.core.ui.search.SearchViewModel
 import com.ramitsuri.notificationjournal.core.ui.settings.SettingsScreen
@@ -113,6 +115,9 @@ fun NavGraph(
                     },
                     onSearchClicked = {
                         navigator.navigate(Route.Search)
+                    },
+                    onReferenceNotesClicked = {
+                        navigator.navigate(Route.ReferenceNotes)
                     },
                     onSyncClicked = viewModel::sync,
                     onAddClicked = {
@@ -368,6 +373,28 @@ fun NavGraph(
                     onAddOrEditApproved = viewModel::save,
                     onAddOrEditCanceled = viewModel::onAddOrEditCanceled,
                     onSyncRequested = viewModel::sync,
+                    onBack = { navigator.goBack() },
+                )
+            }
+
+            entry<Route.ReferenceNotes> {
+                val viewModel: ReferenceNotesViewModel =
+                    viewModel(factory = viewModelFactory { navFactories.referenceNotesViewModel })
+                val viewState by viewModel.state.collectAsStateWithLifecycle()
+                ReferenceNotesScreen(
+                    state = viewState,
+                    onAddClicked = viewModel::onAddClicked,
+                    onEditClicked = viewModel::onEditClicked,
+                    onTopicChanged = viewModel::onTopicChanged,
+                    onSuggestionClicked = viewModel::onSuggestionClicked,
+                    onTextChanged = viewModel::onTextChanged,
+                    onSaveClicked = viewModel::onSaveClicked,
+                    onDismissRequested = viewModel::onDismissRequested,
+                    onDiscardCancel = viewModel::onDiscardCancel,
+                    onDiscardConfirm = viewModel::onDiscardConfirm,
+                    onDeleteClicked = viewModel::onDeleteClicked,
+                    onDeleteCancel = viewModel::onDeleteCancel,
+                    onDeleteConfirm = viewModel::onDeleteConfirm,
                     onBack = { navigator.goBack() },
                 )
             }

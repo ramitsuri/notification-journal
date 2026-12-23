@@ -33,6 +33,9 @@ sealed interface Route : NavKey {
     data object ReconcileChecks : Route
 
     @Serializable
+    data object ReferenceNotes : Route
+
+    @Serializable
     data object Settings : Route
 
     @ConsistentCopyVisibility

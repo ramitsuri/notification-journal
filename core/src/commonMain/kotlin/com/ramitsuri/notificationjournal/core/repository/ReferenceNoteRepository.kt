@@ -4,6 +4,7 @@ import com.ramitsuri.notificationjournal.core.data.ReferenceNoteDao
 import com.ramitsuri.notificationjournal.core.di.AppScope
 import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReferenceNoteGroup
+import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -11,6 +12,7 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 @SingleIn(AppScope::class)
+@Inject
 class ReferenceNoteRepository(
     private val dao: ReferenceNoteDao,
     private val clock: Clock,
