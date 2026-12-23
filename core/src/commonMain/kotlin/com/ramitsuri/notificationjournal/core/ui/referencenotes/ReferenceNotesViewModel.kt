@@ -8,7 +8,6 @@ import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -20,19 +19,13 @@ class ReferenceNotesViewModel
         private val _state = MutableStateFlow(ReferenceNotesState())
         val state: StateFlow<ReferenceNotesState> = _state
 
-        private var rawGroups: List<ReferenceNoteGroup> = emptyList()
-
         init {
             viewModelScope.launch {
-                combine(
-                    repository.observeGroups(),
-                    repository.observeTopics(),
-                ) { groups, topics ->
-                    groups to topics
-                }.collect { (groups, topics) ->
-                    rawGroups = groups
+                repository.observeGroups().collect { groups ->
+                    val topics = groups.map { it.topic }
                     _state.update { currentState ->
-                        val filteredGroups = filterGroups(groups, currentState.filterQuery)
+                        val effectiveFilterQuery = if (topics.isEmpty()) "" else currentState.filterQuery
+                        val filteredGroups = filterGroups(groups, effectiveFilterQuery)
                         val updatedEditor =
                             currentState.editorState?.copy(
                                 allTopics = topics,
@@ -43,7 +36,9 @@ class ReferenceNotesViewModel
                             )
                         currentState.copy(
                             groups = filteredGroups,
+                            allGroups = groups,
                             allTopics = topics,
+                            filterQuery = effectiveFilterQuery,
                             editorState = updatedEditor,
                             renameTopicState = updatedRename,
                         )
@@ -54,7 +49,7 @@ class ReferenceNotesViewModel
 
         fun onFilterQueryChanged(query: String) {
             _state.update { currentState ->
-                val filteredGroups = filterGroups(rawGroups, query)
+                val filteredGroups = filterGroups(currentState.allGroups, query)
                 currentState.copy(
                     filterQuery = query,
                     groups = filteredGroups,
@@ -268,6 +263,7 @@ class ReferenceNotesViewModel
 
 data class ReferenceNotesState(
     val groups: List<ReferenceNoteGroup> = emptyList(),
+    internal val allGroups: List<ReferenceNoteGroup> = emptyList(),
     val allTopics: List<String> = emptyList(),
     val filterQuery: String = "",
     val editorState: ReferenceNoteEditorState? = null,

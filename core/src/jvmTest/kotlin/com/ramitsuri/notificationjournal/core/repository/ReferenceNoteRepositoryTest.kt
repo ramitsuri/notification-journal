@@ -8,6 +8,7 @@ import com.ramitsuri.notificationjournal.core.utils.TestClock
 import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
 import com.ramitsuri.notificationjournal.core.utils.getTestDataKeyValueStore
 import com.ramitsuri.notificationjournal.core.utils.testJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -409,7 +410,7 @@ class ReferenceNoteRepositoryTest {
     }
 
     @Test
-    fun `handlePayload older remote edit against newer local edit keeps local intact and pushes local winner`() = runTest {
+    fun `handlePayload older remote edit against newer local edit keeps local intact marks unuploaded and signals push`() = runTest {
         dataSendHelper.sendSuccessful = true
         testClock.now = Instant.parse("2025-01-01T12:00:00Z")
         val localNote = repository.create("Topic", "Newer Local Text")!!
@@ -423,15 +424,170 @@ class ReferenceNoteRepositoryTest {
             updatedAt = Instant.parse("2025-01-01T10:00:00Z"),
         )
 
-        repository.handlePayload(Entity.ReferenceNotes(data = listOf(olderRemote)))
+        val shouldPush = repository.handlePayload(Entity.ReferenceNotes(data = listOf(olderRemote)))
+        assertTrue(shouldPush)
 
         val result = db.referenceNoteDao().getById(localNote.id)!!
         assertEquals("Newer Local Text", result.text)
         assertEquals(Instant.parse("2025-01-01T12:00:00Z"), result.updatedAt)
+        assertFalse(result.uploaded)
+        assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+        assertEquals(0, dataSendHelper.sendReferenceNotesCallCount)
 
-        // Local winner pushed via uploadAll
+        // Calling uploadAll asynchronously pushes the local winner
+        repository.uploadAll()
         assertEquals(1, dataSendHelper.sendReferenceNotesCallCount)
         assertEquals(listOf(localNote.id), dataSendHelper.referenceNotesSent.map { it.id })
+        assertTrue(db.referenceNoteDao().getById(localNote.id)!!.uploaded)
+    }
+
+    @Test
+    fun `handlePayload older remote edit against newer local delete preserves tombstone and signals push`() = runTest {
+        dataSendHelper.sendSuccessful = true
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Local Text")!!
+
+        testClock.now = Instant.parse("2025-01-01T12:00:00Z")
+        assertTrue(repository.delete(localNote.id))
+
+        val olderRemoteEdit = localNote.copy(
+            text = "Stale Remote Resurrection",
+            deleted = false,
+            updatedAt = Instant.parse("2025-01-01T11:00:00Z"),
+        )
+
+        val shouldPush = repository.handlePayload(Entity.ReferenceNotes(data = listOf(olderRemoteEdit)))
+        assertTrue(shouldPush)
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertTrue(result.deleted)
+        assertFalse(result.uploaded)
+        assertEquals(Instant.parse("2025-01-01T12:00:00Z"), result.updatedAt)
+        assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+    }
+
+    @Test
+    fun `handlePayload deduplicates duplicate ids in a single payload keeping newest updatedAt`() = runTest {
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Original")!!
+
+        val newer = localNote.copy(
+            text = "Newest",
+            updatedAt = Instant.parse("2025-01-01T12:00:00Z"),
+        )
+        val older = localNote.copy(
+            text = "Stale Duplicate",
+            updatedAt = Instant.parse("2025-01-01T11:00:00Z"),
+        )
+
+        val shouldPush = repository.handlePayload(Entity.ReferenceNotes(data = listOf(newer, older)))
+        assertFalse(shouldPush)
+
+        val saved = db.referenceNoteDao().getById(localNote.id)!!
+        assertEquals("Newest", saved.text)
+        assertEquals(Instant.parse("2025-01-01T12:00:00Z"), saved.updatedAt)
+        assertTrue(saved.uploaded)
+    }
+
+    @Test
+    fun `handlePayload supports more than 500 ids via chunked getByIds`() = runTest {
+        val now = Instant.parse("2025-01-01T10:00:00Z")
+        val notes = (1..600).map { index ->
+            ReferenceNote(
+                id = "bulk-$index",
+                topic = "Bulk",
+                text = "Item $index",
+                createdAt = now,
+                updatedAt = now,
+                deleted = false,
+                uploaded = false,
+            )
+        }
+
+        val shouldPush = repository.handlePayload(Entity.ReferenceNotes(data = notes))
+        assertFalse(shouldPush)
+        assertEquals(600, repository.observeActive().first().size)
+    }
+
+    @Test
+    fun `uploadAll chunks batches of 10 and stops on failed chunk`() = runTest {
+        val callSizes = mutableListOf<Int>()
+        val chunkingSender = object : com.ramitsuri.notificationjournal.core.network.DataSendHelper by dataSendHelper {
+            override suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean {
+                callSizes.add(notes.size)
+                return callSizes.size == 1
+            }
+        }
+        val chunkingRepo = ReferenceNoteRepository(
+            dao = db.referenceNoteDao(),
+            clock = testClock,
+            dataSendHelper = chunkingSender,
+            prefManager = prefManager,
+            exportRepository = null,
+        )
+
+        dataSendHelper.sendSuccessful = false
+        repeat(15) { i ->
+            repository.create("Topic", "Item $i")
+        }
+
+        chunkingRepo.uploadAll()
+        assertEquals(listOf(10, 5), callSizes)
+        val notUploaded = db.referenceNoteDao().getNotUploaded()
+        assertEquals(5, notUploaded.size)
+    }
+
+    @Test
+    fun `uploadAll rethrows CancellationException`() = runTest {
+        val cancellingSender = object : com.ramitsuri.notificationjournal.core.network.DataSendHelper by dataSendHelper {
+            override suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean {
+                throw CancellationException("cancelled")
+            }
+        }
+        val cancellingRepo = ReferenceNoteRepository(
+            dao = db.referenceNoteDao(),
+            clock = testClock,
+            dataSendHelper = cancellingSender,
+            prefManager = prefManager,
+            exportRepository = null,
+        )
+        dataSendHelper.sendSuccessful = false
+        repository.create("Topic", "Item")
+
+        var caughtCancellation = false
+        try {
+            cancellingRepo.uploadAll()
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue(caughtCancellation)
+    }
+
+    @Test
+    fun `create exports before attempting upload`() = runTest {
+        val events = mutableListOf<String>()
+        val orderingExport = object : ExportRepository {
+            override suspend fun export(baseDir: String, forDate: LocalDate, content: String) {}
+            override suspend fun exportReferenceNotes(baseDir: String, content: String) {
+                events.add("export")
+            }
+        }
+        val orderingSender = object : com.ramitsuri.notificationjournal.core.network.DataSendHelper by dataSendHelper {
+            override suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean {
+                events.add("upload")
+                return true
+            }
+        }
+        val orderingRepo = ReferenceNoteRepository(
+            dao = db.referenceNoteDao(),
+            clock = testClock,
+            dataSendHelper = orderingSender,
+            prefManager = prefManager,
+            exportRepository = orderingExport,
+        )
+
+        orderingRepo.create("Topic", "Text")
+        assertEquals(listOf("export", "upload"), events)
     }
 
     @Test

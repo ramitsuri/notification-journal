@@ -17,6 +17,7 @@ import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -92,7 +93,21 @@ class AppLifecycleCoordinator(
         Logger.withTag(TAG).i { "Handling received entity: ${entity::class.simpleName}" }
         when (entity) {
             is Entity.Entries -> repository.handlePayload(entity)
-            is Entity.ReferenceNotes -> referenceNoteRepository.handlePayload(entity)
+            is Entity.ReferenceNotes -> {
+                val hasLocalWinnersToPush = referenceNoteRepository.handlePayload(entity)
+                if (hasLocalWinnersToPush) {
+                    // Launch off the receive loop so WebSocketHelper can process incoming ACKs.
+                    coroutineScope.launch {
+                        try {
+                            referenceNoteRepository.uploadAll()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logger.withTag(TAG).e(e) { "Failed to push local winning reference notes" }
+                        }
+                    }
+                }
+            }
             is Entity.Tags -> tagsDao.clearAndInsert(entity.data)
             is Entity.Templates -> templatesDao.clearAndInsert(entity.data)
             is Entity.ReconcileChecks -> reconcileCheckDao.clearAndInsert(entity.data)

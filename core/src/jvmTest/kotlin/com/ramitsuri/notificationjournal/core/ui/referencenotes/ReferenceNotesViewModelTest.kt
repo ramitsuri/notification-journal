@@ -314,4 +314,23 @@ class ReferenceNotesViewModelTest {
             assertEquals("Gifts", stateAfterConfirm.groups.single().topic)
             assertEquals(2, stateAfterConfirm.groups.single().notes.size)
         }
+
+    @Test
+    fun `deleting last note while filtering clears filterQuery so new notes are visible`() =
+        runTest {
+            val note = repository.create("Gift Ideas", "Buy a book")!!
+            viewModel.state.first { it.groups.size == 1 }
+
+            viewModel.onFilterQueryChanged("gift")
+            assertEquals("gift", viewModel.state.value.filterQuery)
+
+            repository.delete(note.id)
+            val emptyState = viewModel.state.first { it.allTopics.isEmpty() }
+            assertEquals("", emptyState.filterQuery)
+
+            repository.create("Books", "Dune")
+            val newState = viewModel.state.first { it.groups.size == 1 }
+            assertEquals("Books", newState.groups.single().topic)
+            assertEquals("Dune", newState.groups.single().notes.single().text)
+        }
 }

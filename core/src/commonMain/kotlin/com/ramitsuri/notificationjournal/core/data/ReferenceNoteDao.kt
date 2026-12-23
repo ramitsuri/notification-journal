@@ -20,7 +20,7 @@ abstract class ReferenceNoteDao {
 
     open suspend fun getByIds(ids: List<String>): List<ReferenceNote> {
         if (ids.isEmpty()) return emptyList()
-        return getByIdsInternal(ids)
+        return ids.chunked(SQLITE_MAX_BIND_PARAMS).flatMap { getByIdsInternal(it) }
     }
 
     @Query("SELECT * FROM reference_notes WHERE id IN (:ids)")
@@ -37,4 +37,8 @@ abstract class ReferenceNoteDao {
 
     @Query("UPDATE reference_notes SET uploaded = 1 WHERE id = :id AND updated_at = :expectedUpdatedAt")
     abstract suspend fun markUploadedIfUnchanged(id: String, expectedUpdatedAt: Instant): Int
+
+    companion object {
+        private const val SQLITE_MAX_BIND_PARAMS = 500
+    }
 }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
@@ -66,7 +67,7 @@ class ExportRepositoryImpl(
                                 StandardCopyOption.ATOMIC_MOVE,
                                 StandardCopyOption.REPLACE_EXISTING,
                             )
-                        } catch (_: Exception) {
+                        } catch (_: AtomicMoveNotSupportedException) {
                             Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING)
                         }
                         Logger.withTag(TAG).i { "Exported reference notes to $file" }

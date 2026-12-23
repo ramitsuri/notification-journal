@@ -223,4 +223,87 @@ class AppLifecycleCoordinatorTest {
         assertTrue(dbNote.uploaded)
         assertEquals(1, dataSendHelper.sendReferenceNotesCallCount)
     }
+
+    @Test
+    fun testOlderRemoteReferenceNotePushesLocalWinnerWithoutBlockingEntityHandler() = runTest {
+        val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+        val db = getTestDb()
+        val clock = TestClock()
+        clock.now = Instant.parse("2025-01-01T12:00:00Z")
+        val file = tempDir.resolve("${java.util.UUID.randomUUID()}.preferences_pb").toOkioPath()
+        val keyValueStore = com.ramitsuri.notificationjournal.core.utils.DataStoreKeyValueStore(
+            androidx.datastore.preferences.core.PreferenceDataStoreFactory.createWithPath(produceFile = { file }),
+        )
+        val encryptionHelper = EncryptionHelper(keyValueStore)
+        val prefManager = PrefManager(testJson, keyValueStore)
+        val baseSender = TestDataSendHelper()
+        val sendStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val allowSendToComplete = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var sendCount = 0
+        var lastSentNotes: List<ReferenceNote> = emptyList()
+        val gatedSender = object : com.ramitsuri.notificationjournal.core.network.DataSendHelper by baseSender {
+            override suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean {
+                sendCount++
+                lastSentNotes = notes
+                sendStarted.complete(Unit)
+                allowSendToComplete.await()
+                return true
+            }
+        }
+        val refNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, baseSender, prefManager, null)
+        val asyncPushRefNoteRepository =
+            ReferenceNoteRepository(db.referenceNoteDao(), clock, gatedSender, prefManager, null)
+        val webSocketHelper = WebSocketHelper(
+            json = testJson,
+            httpClient = HttpClient { install(WebSockets) },
+            encryptionHelper = encryptionHelper,
+        )
+        val dataReceiveHelper = TestDataReceiveHelper()
+        val journalRepository = JournalRepository(
+            dao = db.journalEntryDao(),
+            conflictDao = db.entryConflictDao(),
+            clock = clock,
+            dataSendHelper = baseSender,
+            prefManager = prefManager,
+        )
+
+        AppLifecycleCoordinator(
+            coroutineScope = testScope,
+            ioDispatcher = testDispatcher,
+            webSocketHelper = webSocketHelper,
+            verifyEntriesHelper = com.ramitsuri.notificationjournal.core.network.VerifyEntriesHelper(
+                coroutineScope = testScope,
+                ioDispatcher = testDispatcher,
+                dataSendHelper = baseSender,
+                dataReceiveHelper = dataReceiveHelper,
+                repository = journalRepository,
+            ),
+            dataReceiveHelper = dataReceiveHelper,
+            dataSendHelper = gatedSender,
+            repository = journalRepository,
+            referenceNoteRepository = asyncPushRefNoteRepository,
+            tagsDao = db.tagsDao(),
+            templatesDao = db.templateDao(),
+            reconcileCheckDao = db.reconcileCheckDao(),
+            prefManager = prefManager,
+        )
+
+        baseSender.sendSuccessful = true
+        val localNote = refNoteRepository.create("Topic", "Local Winner")!!
+        val olderRemote = localNote.copy(
+            text = "Older Remote",
+            updatedAt = Instant.parse("2025-01-01T10:00:00Z"),
+        )
+
+        // emitPayload must return even though sendReferenceNotes is suspended waiting for ACK
+        dataReceiveHelper.emitPayload(Entity.ReferenceNotes(data = listOf(olderRemote)))
+        sendStarted.await()
+        assertEquals(1, sendCount)
+        assertEquals(listOf("Local Winner"), lastSentNotes.map { it.text })
+
+        allowSendToComplete.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertTrue(db.referenceNoteDao().getById(localNote.id)!!.uploaded)
+    }
 }
