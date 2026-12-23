@@ -4,6 +4,7 @@ import com.ramitsuri.notificationjournal.core.data.AppDatabase
 import com.ramitsuri.notificationjournal.core.data.getTestDb
 import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
 import com.ramitsuri.notificationjournal.core.utils.TestClock
+import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -19,6 +20,7 @@ import kotlin.time.Instant
 class ReferenceNotesViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var testClock: TestClock
+    private lateinit var dataSendHelper: TestDataSendHelper
     private lateinit var repository: ReferenceNoteRepository
     private lateinit var viewModel: ReferenceNotesViewModel
 
@@ -27,7 +29,8 @@ class ReferenceNotesViewModelTest {
         db = getTestDb()
         testClock = TestClock()
         testClock.now = Instant.parse("2025-01-01T10:00:00Z")
-        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock)
+        dataSendHelper = TestDataSendHelper()
+        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock, dataSendHelper)
         viewModel = ReferenceNotesViewModel(repository)
     }
 

@@ -1,7 +1,10 @@
 package com.ramitsuri.notificationjournal.core.repository
 
 import com.ramitsuri.notificationjournal.core.data.getTestDb
+import com.ramitsuri.notificationjournal.core.model.ReferenceNote
+import com.ramitsuri.notificationjournal.core.model.sync.Entity
 import com.ramitsuri.notificationjournal.core.utils.TestClock
+import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -12,18 +15,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 class ReferenceNoteRepositoryTest {
     private lateinit var repository: ReferenceNoteRepository
     private lateinit var testClock: TestClock
     private lateinit var db: com.ramitsuri.notificationjournal.core.data.AppDatabase
+    private lateinit var dataSendHelper: TestDataSendHelper
 
     @Before
     fun setUp() {
         db = getTestDb()
         testClock = TestClock()
         testClock.now = Instant.parse("2025-01-01T10:00:00Z")
-        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock)
+        dataSendHelper = TestDataSendHelper()
+        dataSendHelper.sendSuccessful = false
+        repository = ReferenceNoteRepository(db.referenceNoteDao(), testClock, dataSendHelper)
     }
 
     @Test
@@ -240,5 +247,197 @@ class ReferenceNoteRepositoryTest {
         assertEquals(1, groups.size)
         assertEquals("Gifts", groups[0].topic)
         assertEquals(2, groups[0].notes.size)
+    }
+
+    @Test
+    fun `create update delete renameTopic attempt upload and mark uploaded on send success`() = runTest {
+        dataSendHelper.sendSuccessful = true
+
+        // Create
+        val note = repository.create("Topic 1", "Text 1")!!
+        assertEquals(1, dataSendHelper.sendReferenceNotesCallCount)
+        assertEquals(listOf(note.id), dataSendHelper.referenceNotesSent.map { it.id })
+        val dbNote1 = db.referenceNoteDao().getById(note.id)!!
+        assertTrue(dbNote1.uploaded)
+
+        // Update
+        repository.update(note.id, "Topic 1", "Updated Text")!!
+        assertEquals(2, dataSendHelper.sendReferenceNotesCallCount)
+        val dbNote2 = db.referenceNoteDao().getById(note.id)!!
+        assertTrue(dbNote2.uploaded)
+
+        // Rename Topic
+        repository.renameTopic("Topic 1", "New Topic")
+        assertEquals(3, dataSendHelper.sendReferenceNotesCallCount)
+        val dbNote3 = db.referenceNoteDao().getById(note.id)!!
+        assertTrue(dbNote3.uploaded)
+
+        // Delete
+        repository.delete(note.id)
+        assertEquals(4, dataSendHelper.sendReferenceNotesCallCount)
+        val dbNote4 = db.referenceNoteDao().getById(note.id)!!
+        assertTrue(dbNote4.uploaded)
+        assertTrue(dbNote4.deleted)
+    }
+
+    @Test
+    fun `uploadAll sends all unuploaded rows and marks uploaded on success`() = runTest {
+        dataSendHelper.sendSuccessful = false
+        val note1 = repository.create("Topic 1", "Text 1")!!
+        val dbNote1 = db.referenceNoteDao().getById(note1.id)!!
+        assertFalse(dbNote1.uploaded)
+
+        // Fix send status and uploadAll
+        dataSendHelper.sendSuccessful = true
+        repository.uploadAll()
+
+        val dbNote2 = db.referenceNoteDao().getById(note1.id)!!
+        assertTrue(dbNote2.uploaded)
+    }
+
+    @Test
+    fun `uploadAll does not mark note uploaded if updatedAt changed concurrently`() = runTest {
+        dataSendHelper.sendSuccessful = false
+        val note = repository.create("Topic 1", "Text 1")!!
+
+        val dao = db.referenceNoteDao()
+        val newerTime = Instant.parse("2025-01-01T15:00:00Z")
+        dao.upsert(note.copy(updatedAt = newerTime, uploaded = false))
+
+        val count = dao.markUploadedIfUnchanged(note.id, note.updatedAt)
+        assertEquals(0, count)
+
+        val afterUpload = dao.getById(note.id)!!
+        assertFalse(afterUpload.uploaded)
+        assertEquals(newerTime, afterUpload.updatedAt)
+    }
+
+    @Test
+    fun `handlePayload inserts missing remote note with uploaded true`() = runTest {
+        val now = Instant.parse("2025-01-01T10:00:00Z")
+        val remoteNote = ReferenceNote(
+            id = "remote-1",
+            topic = "Remote Topic",
+            text = "Remote Text",
+            createdAt = now,
+            updatedAt = now,
+            deleted = false,
+            uploaded = false,
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(remoteNote)))
+
+        val local = db.referenceNoteDao().getById("remote-1")
+        assertNotNull(local)
+        requireNotNull(local)
+        assertEquals("Remote Topic", local.topic)
+        assertEquals("Remote Text", local.text)
+        assertTrue(local.uploaded)
+    }
+
+    @Test
+    fun `handlePayload newer remote edit overwrites older local edit`() = runTest {
+        dataSendHelper.sendSuccessful = false
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Local Text")!!
+
+        val newerRemote = localNote.copy(
+            text = "Remote Updated Text",
+            updatedAt = Instant.parse("2025-01-01T11:00:00Z"),
+            uploaded = false,
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(newerRemote)))
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertEquals("Remote Updated Text", result.text)
+        assertEquals(Instant.parse("2025-01-01T11:00:00Z"), result.updatedAt)
+        assertTrue(result.uploaded)
+    }
+
+    @Test
+    fun `handlePayload newer remote delete overwrites older local edit`() = runTest {
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Local Text")!!
+
+        val newerRemoteDelete = localNote.copy(
+            deleted = true,
+            updatedAt = Instant.parse("2025-01-01T11:00:00Z"),
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(newerRemoteDelete)))
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertTrue(result.deleted)
+        assertTrue(result.uploaded)
+    }
+
+    @Test
+    fun `handlePayload newer remote edit revives older local delete`() = runTest {
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Local Text")!!
+
+        testClock.now = Instant.parse("2025-01-01T11:00:00Z")
+        repository.delete(localNote.id)
+
+        val newerRemoteRevive = localNote.copy(
+            text = "Revived Text",
+            deleted = false,
+            updatedAt = Instant.parse("2025-01-01T12:00:00Z"),
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(newerRemoteRevive)))
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertFalse(result.deleted)
+        assertEquals("Revived Text", result.text)
+        assertTrue(result.uploaded)
+    }
+
+    @Test
+    fun `handlePayload older remote edit against newer local edit keeps local intact and pushes local winner`() = runTest {
+        dataSendHelper.sendSuccessful = true
+        testClock.now = Instant.parse("2025-01-01T12:00:00Z")
+        val localNote = repository.create("Topic", "Newer Local Text")!!
+
+        // Clear send tracking
+        dataSendHelper.sendReferenceNotesCallCount = 0
+        dataSendHelper.referenceNotesSent.clear()
+
+        val olderRemote = localNote.copy(
+            text = "Older Remote Text",
+            updatedAt = Instant.parse("2025-01-01T10:00:00Z"),
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(olderRemote)))
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertEquals("Newer Local Text", result.text)
+        assertEquals(Instant.parse("2025-01-01T12:00:00Z"), result.updatedAt)
+
+        // Local winner pushed via uploadAll
+        assertEquals(1, dataSendHelper.sendReferenceNotesCallCount)
+        assertEquals(listOf(localNote.id), dataSendHelper.referenceNotesSent.map { it.id })
+    }
+
+    @Test
+    fun `handlePayload equal updatedAt is strict no-op`() = runTest {
+        dataSendHelper.sendSuccessful = true
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val localNote = repository.create("Topic", "Local Text")!!
+
+        dataSendHelper.sendReferenceNotesCallCount = 0
+        dataSendHelper.referenceNotesSent.clear()
+
+        val equalRemote = localNote.copy(
+            text = "Different text but same timestamp",
+            updatedAt = Instant.parse("2025-01-01T10:00:00Z"),
+        )
+
+        repository.handlePayload(Entity.ReferenceNotes(data = listOf(equalRemote)))
+
+        val result = db.referenceNoteDao().getById(localNote.id)!!
+        assertEquals("Local Text", result.text)
+        assertEquals(0, dataSendHelper.sendReferenceNotesCallCount)
     }
 }

@@ -4,6 +4,8 @@ import com.ramitsuri.notificationjournal.core.data.ReferenceNoteDao
 import com.ramitsuri.notificationjournal.core.di.AppScope
 import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReferenceNoteGroup
+import com.ramitsuri.notificationjournal.core.model.sync.Entity
+import com.ramitsuri.notificationjournal.core.network.DataSendHelper
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +18,7 @@ import kotlin.uuid.Uuid
 class ReferenceNoteRepository(
     private val dao: ReferenceNoteDao,
     private val clock: Clock,
+    private val dataSendHelper: DataSendHelper,
 ) {
     fun observeActive(): Flow<List<ReferenceNote>> = dao.getActiveFlow()
 
@@ -56,6 +59,7 @@ class ReferenceNoteRepository(
             uploaded = false,
         )
         dao.upsert(note)
+        attemptUpload(listOf(note))
         return note
     }
 
@@ -86,6 +90,7 @@ class ReferenceNoteRepository(
             uploaded = false,
         )
         dao.upsert(updatedNote)
+        attemptUpload(listOf(updatedNote))
         return updatedNote
     }
 
@@ -102,6 +107,7 @@ class ReferenceNoteRepository(
             uploaded = false,
         )
         dao.upsert(deletedNote)
+        attemptUpload(listOf(deletedNote))
         return true
     }
 
@@ -134,6 +140,69 @@ class ReferenceNoteRepository(
         }
 
         dao.upsertAll(updatedNotes)
+        attemptUpload(updatedNotes)
         return updatedNotes.size
+    }
+
+    suspend fun uploadAll() {
+        val notUploaded = dao.getNotUploaded()
+        co.touchlab.kermit.Logger.withTag("ReferenceNoteRepo").i { "uploadAll found ${notUploaded.size} un-uploaded notes" }
+        if (notUploaded.isEmpty()) {
+            return
+        }
+        val sent = runCatching { dataSendHelper.sendReferenceNotes(notUploaded) }.getOrDefault(false)
+        if (sent) {
+            for (note in notUploaded) {
+                dao.markUploadedIfUnchanged(note.id, note.updatedAt)
+            }
+        }
+    }
+
+    suspend fun handlePayload(payload: Entity.ReferenceNotes) {
+        if (payload.data.isEmpty()) {
+            return
+        }
+        val incomingNotes = payload.data
+        val ids = incomingNotes.map { it.id }
+        val existingNotesMap = dao.getByIds(ids).associateBy { it.id }
+
+        val toUpsert = mutableListOf<ReferenceNote>()
+        var hasLocalWinnersToPush = false
+
+        for (incoming in incomingNotes) {
+            val local = existingNotesMap[incoming.id]
+            if (local == null) {
+                toUpsert.add(incoming.copy(uploaded = true))
+            } else if (incoming.updatedAt > local.updatedAt) {
+                toUpsert.add(incoming.copy(uploaded = true))
+            } else if (incoming.updatedAt < local.updatedAt) {
+                val fieldsDiffer = local.topic != incoming.topic ||
+                    local.text != incoming.text ||
+                    local.createdAt != incoming.createdAt ||
+                    local.deleted != incoming.deleted
+                if (fieldsDiffer) {
+                    toUpsert.add(local.copy(uploaded = false))
+                    hasLocalWinnersToPush = true
+                }
+            }
+        }
+
+        if (toUpsert.isNotEmpty()) {
+            dao.upsertAll(toUpsert)
+        }
+
+        if (hasLocalWinnersToPush) {
+            runCatching { uploadAll() }
+        }
+    }
+
+    private suspend fun attemptUpload(notes: List<ReferenceNote>) {
+        if (notes.isEmpty()) return
+        val sent = runCatching { dataSendHelper.sendReferenceNotes(notes) }.getOrDefault(false)
+        if (sent) {
+            for (note in notes) {
+                dao.markUploadedIfUnchanged(note.id, note.updatedAt)
+            }
+        }
     }
 }

@@ -13,6 +13,7 @@ import com.ramitsuri.notificationjournal.core.network.DataSendHelper
 import com.ramitsuri.notificationjournal.core.network.VerifyEntriesHelper
 import com.ramitsuri.notificationjournal.core.network.WebSocketHelper
 import com.ramitsuri.notificationjournal.core.repository.JournalRepository
+import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
 import com.ramitsuri.notificationjournal.core.utils.PrefManager
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -39,6 +40,7 @@ class AppLifecycleCoordinator(
     private val dataReceiveHelper: DataReceiveHelper,
     private val dataSendHelper: DataSendHelper,
     private val repository: JournalRepository,
+    private val referenceNoteRepository: ReferenceNoteRepository,
     private val tagsDao: TagsDao,
     private val templatesDao: JournalEntryTemplateDao,
     private val reconcileCheckDao: ReconcileCheckDao,
@@ -90,6 +92,7 @@ class AppLifecycleCoordinator(
         Logger.withTag(TAG).i { "Handling received entity: ${entity::class.simpleName}" }
         when (entity) {
             is Entity.Entries -> repository.handlePayload(entity)
+            is Entity.ReferenceNotes -> referenceNoteRepository.handlePayload(entity)
             is Entity.Tags -> tagsDao.clearAndInsert(entity.data)
             is Entity.Templates -> templatesDao.clearAndInsert(entity.data)
             is Entity.ReconcileChecks -> reconcileCheckDao.clearAndInsert(entity.data)
@@ -144,9 +147,16 @@ class AppLifecycleCoordinator(
     private suspend fun triggerUploadAll() {
         if (uploadMutex.tryLock()) {
             try {
-                repository.uploadAll()
-            } catch (e: Exception) {
-                Logger.withTag(TAG).e(e) { "Failed to upload on sync request" }
+                try {
+                    repository.uploadAll()
+                } catch (e: Exception) {
+                    Logger.withTag(TAG).e(e) { "Failed to upload journal entries on sync request" }
+                }
+                try {
+                    referenceNoteRepository.uploadAll()
+                } catch (e: Exception) {
+                    Logger.withTag(TAG).e(e) { "Failed to upload reference notes on sync request" }
+                }
             } finally {
                 uploadMutex.unlock()
             }

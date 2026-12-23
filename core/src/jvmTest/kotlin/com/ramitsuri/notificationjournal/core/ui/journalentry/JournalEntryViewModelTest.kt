@@ -11,6 +11,7 @@ import com.ramitsuri.notificationjournal.core.model.sync.Payload
 import com.ramitsuri.notificationjournal.core.network.DataReceiveHelper
 import com.ramitsuri.notificationjournal.core.network.VerifyEntriesHelper
 import com.ramitsuri.notificationjournal.core.network.WebSocketHelper
+import com.ramitsuri.notificationjournal.core.repository.ReferenceNoteRepository
 import com.ramitsuri.notificationjournal.core.sync.AppLifecycleCoordinator
 import com.ramitsuri.notificationjournal.core.utils.BaseTest
 import com.ramitsuri.notificationjournal.core.utils.testJson
@@ -2244,6 +2245,7 @@ class JournalEntryViewModelTest : BaseTest() {
                 dataReceiveHelper = dataReceiveHelper,
                 dataSendHelper = dataSendHelper,
                 repository = repository,
+                referenceNoteRepository = ReferenceNoteRepository(db.referenceNoteDao(), clock, dataSendHelper),
                 tagsDao = db.tagsDao(),
                 templatesDao = db.templateDao(),
                 reconcileCheckDao = reconcileCheckDao,

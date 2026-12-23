@@ -1,5 +1,6 @@
 package com.ramitsuri.notificationjournal.core.utils
 
+import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
@@ -13,6 +14,8 @@ class TestDataSendHelper : DataSendHelper {
     var sendSuccessful = true
     var sendEntriesCallCount = 0
     val entriesSent = mutableListOf<JournalEntry>()
+    var sendReferenceNotesCallCount = 0
+    val referenceNotesSent = mutableListOf<ReferenceNote>()
     val clearDaysAndInsertEntriesCalls = mutableListOf<List<LocalDate>>()
 
     override suspend fun sendEntries(entries: List<JournalEntry>): Boolean {
@@ -30,6 +33,16 @@ class TestDataSendHelper : DataSendHelper {
     override suspend fun sendTemplates(templates: List<JournalEntryTemplate>): Boolean = sendSuccessful
 
     override suspend fun sendReconcileChecks(checks: List<ReconcileCheck>): Boolean = sendSuccessful
+
+    override suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean {
+        sendReferenceNotesCallCount++
+        if (sendSuccessful) {
+            referenceNotesSent.addAll(notes)
+        } else {
+            referenceNotesSent.removeAll { true }
+        }
+        return sendSuccessful
+    }
 
     override suspend fun sendClearDaysAndInsertEntries(
         days: List<LocalDate>,

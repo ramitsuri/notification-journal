@@ -1,5 +1,6 @@
 package com.ramitsuri.notificationjournal.core.model.sync
 
+import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
@@ -20,6 +21,7 @@ sealed interface Payload {
             is Entity.ClearDaysAndInsertEntries -> copy(sender = sender)
             is Entity.Templates -> copy(sender = sender)
             is Entity.ReconcileChecks -> copy(sender = sender)
+            is Entity.ReferenceNotes -> copy(sender = sender)
 
             is VerifyEntries.Request -> copy(sender = sender)
             is VerifyEntries.Response -> copy(sender = sender)
@@ -122,6 +124,13 @@ sealed interface Entity : Payload {
     @SerialName("reconcile_checks")
     data class ReconcileChecks(
         val data: List<ReconcileCheck>,
+        override val sender: Sender = Sender(),
+    ) : Entity
+
+    @Serializable
+    @SerialName("reference_notes")
+    data class ReferenceNotes(
+        val data: List<ReferenceNote>,
         override val sender: Sender = Sender(),
     ) : Entity
 }

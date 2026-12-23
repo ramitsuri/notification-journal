@@ -1,5 +1,6 @@
 package com.ramitsuri.notificationjournal.core.network
 
+import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
@@ -16,6 +17,8 @@ interface DataSendHelper {
     suspend fun sendTemplates(templates: List<JournalEntryTemplate>): Boolean
 
     suspend fun sendReconcileChecks(checks: List<ReconcileCheck>): Boolean
+
+    suspend fun sendReferenceNotes(notes: List<ReferenceNote>): Boolean
 
     suspend fun sendClearDaysAndInsertEntries(
         days: List<LocalDate>,
