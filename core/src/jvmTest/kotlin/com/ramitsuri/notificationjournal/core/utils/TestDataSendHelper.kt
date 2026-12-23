@@ -1,5 +1,6 @@
 package com.ramitsuri.notificationjournal.core.utils
 
+import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.sync.VerifyEntries
@@ -27,6 +28,8 @@ class TestDataSendHelper : DataSendHelper {
     override suspend fun sendTags(tags: List<Tag>): Boolean = sendSuccessful
 
     override suspend fun sendTemplates(templates: List<JournalEntryTemplate>): Boolean = sendSuccessful
+
+    override suspend fun sendReconcileChecks(checks: List<ReconcileCheck>): Boolean = sendSuccessful
 
     override suspend fun sendClearDaysAndInsertEntries(
         days: List<LocalDate>,

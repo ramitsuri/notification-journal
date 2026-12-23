@@ -554,6 +554,7 @@ class JournalEntryDaysViewModelTest : BaseTest() {
                 repository = repository,
                 tagsDao = db.tagsDao(),
                 templatesDao = db.templateDao(),
+                reconcileCheckDao = reconcileCheckDao,
                 prefManager = prefManager,
             )
         return JournalEntryDaysViewModel(

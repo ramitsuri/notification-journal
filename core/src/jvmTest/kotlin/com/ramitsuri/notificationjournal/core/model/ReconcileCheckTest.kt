@@ -1,7 +1,12 @@
 package com.ramitsuri.notificationjournal.core.model
 
+import com.ramitsuri.notificationjournal.core.model.sync.Entity
+import com.ramitsuri.notificationjournal.core.model.sync.Message
+import com.ramitsuri.notificationjournal.core.model.sync.Sender
+import com.ramitsuri.notificationjournal.core.utils.testJson
 import kotlinx.datetime.DayOfWeek
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReconcileCheckTest {
@@ -88,5 +93,35 @@ class ReconcileCheckTest {
             "Mon, Fri, Sat, Sun • Journal • at least 1 entry",
             check.summary(),
         )
+    }
+
+    @Test
+    fun `Entity ReconcileChecks serializes and round-trips inside Message Data`() {
+        val checks =
+            listOf(
+                ReconcileCheck(
+                    id = "check-1",
+                    tag = "Health",
+                    daysOfWeek = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                    matchType = ReconcileCheckMatchType.STARTS_WITH,
+                    query = "Woke up",
+                    enabled = true,
+                ),
+                ReconcileCheck(
+                    id = "check-2",
+                    tag = "Activity",
+                    daysOfWeek = DayOfWeek.entries.toSet(),
+                    matchType = ReconcileCheckMatchType.CONTAINS_ALL_WORDS,
+                    query = "to, work",
+                    enabled = false,
+                ),
+            )
+        val sender = Sender(name = "Phone", id = "device-1")
+        val payload = Entity.ReconcileChecks(data = checks).attachSender(sender)
+        val encoded = testJson.encodeToString<Message>(Message.Data(id = "msg-1", payload = payload))
+
+        assertTrue(encoded.contains("\"type\": \"reconcile_checks\""))
+        val decoded = testJson.decodeFromString<Message>(encoded) as Message.Data
+        assertEquals(payload, decoded.payload)
     }
 }

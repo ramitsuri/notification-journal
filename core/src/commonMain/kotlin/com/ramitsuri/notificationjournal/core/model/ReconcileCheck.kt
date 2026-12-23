@@ -4,25 +4,34 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import kotlinx.datetime.DayOfWeek
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /**
  * User-configured expectation evaluated against a [DayGroup] when reconciling.
  */
+@Serializable
 @Entity(tableName = "reconcile_checks")
 data class ReconcileCheck(
     @PrimaryKey
     @ColumnInfo(name = "id")
+    @SerialName("id")
     val id: String = UUID.randomUUID().toString(),
     @ColumnInfo(name = "tag")
+    @SerialName("tag")
     val tag: String,
     @ColumnInfo(name = "days_of_week")
+    @SerialName("days_of_week")
     val daysOfWeek: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     @ColumnInfo(name = "match_type")
+    @SerialName("match_type")
     val matchType: ReconcileCheckMatchType,
     @ColumnInfo(name = "query")
+    @SerialName("query")
     val query: String = "",
     @ColumnInfo(name = "enabled", defaultValue = "1")
+    @SerialName("enabled")
     val enabled: Boolean = true,
 ) {
     /** Returns a concise human-readable description of this check for Settings and warning dialogs. */

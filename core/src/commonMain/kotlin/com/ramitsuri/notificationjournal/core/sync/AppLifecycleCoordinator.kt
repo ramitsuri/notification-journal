@@ -2,6 +2,7 @@ package com.ramitsuri.notificationjournal.core.sync
 
 import co.touchlab.kermit.Logger
 import com.ramitsuri.notificationjournal.core.data.JournalEntryTemplateDao
+import com.ramitsuri.notificationjournal.core.data.ReconcileCheckDao
 import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.di.AppScope
 import com.ramitsuri.notificationjournal.core.di.IoDispatcher
@@ -40,6 +41,7 @@ class AppLifecycleCoordinator(
     private val repository: JournalRepository,
     private val tagsDao: TagsDao,
     private val templatesDao: JournalEntryTemplateDao,
+    private val reconcileCheckDao: ReconcileCheckDao,
     private val prefManager: PrefManager,
 ) {
     private var appStopJob: Job? = null
@@ -90,6 +92,7 @@ class AppLifecycleCoordinator(
             is Entity.Entries -> repository.handlePayload(entity)
             is Entity.Tags -> tagsDao.clearAndInsert(entity.data)
             is Entity.Templates -> templatesDao.clearAndInsert(entity.data)
+            is Entity.ReconcileChecks -> reconcileCheckDao.clearAndInsert(entity.data)
             is Entity.ClearDaysAndInsertEntries -> {
                 repository.clearDaysAndInsert(
                     days = entity.days,

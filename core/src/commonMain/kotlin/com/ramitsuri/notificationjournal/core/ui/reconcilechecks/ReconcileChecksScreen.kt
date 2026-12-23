@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -62,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckMatchType
 import com.ramitsuri.notificationjournal.core.model.Tag
+import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
 import com.ramitsuri.notificationjournal.core.ui.components.TagChip
 import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
 import kotlinx.datetime.DayOfWeek
@@ -87,6 +89,7 @@ import notificationjournal.core.generated.resources.reconcile_check_query_phrase
 import notificationjournal.core.generated.resources.reconcile_check_query_words_label
 import notificationjournal.core.generated.resources.reconcile_check_select_at_least_one_day
 import notificationjournal.core.generated.resources.reconcile_check_tag_label
+import notificationjournal.core.generated.resources.settings_upload_title
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -103,6 +106,7 @@ fun ReconcileChecksScreen(
     onQueryUpdated: (String) -> Unit,
     onAddOrEditApproved: () -> Unit,
     onAddOrEditCanceled: () -> Unit,
+    onSyncRequested: () -> Unit,
     onBack: () -> Unit,
 ) {
     val editorState = state.editorState
@@ -153,7 +157,21 @@ fun ReconcileChecksScreen(
                         ),
                     ),
         ) {
-            Toolbar(onBackClick = onBack)
+            Toolbar(
+                onBackClick = onBack,
+                actions = {
+                    CircleIconButton(
+                        onClick = onSyncRequested,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Sync,
+                            contentDescription = stringResource(Res.string.settings_upload_title),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
             if (state.checks.isEmpty()) {
                 Column(
                     modifier =

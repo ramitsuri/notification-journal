@@ -7,6 +7,9 @@ import com.ramitsuri.notificationjournal.core.data.getTestDb
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckMatchType
 import com.ramitsuri.notificationjournal.core.model.Tag
+import com.ramitsuri.notificationjournal.core.network.DataSendHelper
+import com.ramitsuri.notificationjournal.core.utils.TestDataSendHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
@@ -23,6 +26,7 @@ class ReconcileChecksViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var reconcileCheckDao: ReconcileCheckDao
     private lateinit var tagsDao: TagsDao
+    private lateinit var dataSendHelper: TestDataSendHelper
     private lateinit var viewModel: ReconcileChecksViewModel
 
     @Before
@@ -30,10 +34,12 @@ class ReconcileChecksViewModelTest {
         db = getTestDb()
         reconcileCheckDao = db.reconcileCheckDao()
         tagsDao = db.tagsDao()
+        dataSendHelper = TestDataSendHelper()
         viewModel =
             ReconcileChecksViewModel(
                 dao = reconcileCheckDao,
                 tagsDao = tagsDao,
+                dataSendHelper = dataSendHelper,
             )
     }
 
@@ -222,5 +228,74 @@ class ReconcileChecksViewModelTest {
             viewModel.delete(disabledCheck)
             val deletedState = viewModel.state.first { it.checks.isEmpty() }
             assertTrue(deletedState.checks.isEmpty())
+        }
+
+    @Test
+    fun `sync sends all reconcile checks via DataSendHelper`() =
+        runTest {
+            val sent = CompletableDeferred<List<ReconcileCheck>>()
+            val recordingSendHelper =
+                object : DataSendHelper by dataSendHelper {
+                    override suspend fun sendReconcileChecks(checks: List<ReconcileCheck>): Boolean {
+                        sent.complete(checks)
+                        return true
+                    }
+                }
+            val syncViewModel =
+                ReconcileChecksViewModel(
+                    dao = reconcileCheckDao,
+                    tagsDao = tagsDao,
+                    dataSendHelper = recordingSendHelper,
+                )
+            val check1 =
+                ReconcileCheck(
+                    id = "check-1",
+                    tag = "Activity",
+                    daysOfWeek = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+                    matchType = ReconcileCheckMatchType.CONTAINS_ALL_WORDS,
+                    query = "to, work",
+                    enabled = true,
+                )
+            val check2 =
+                ReconcileCheck(
+                    id = "check-2",
+                    tag = "Health",
+                    daysOfWeek = DayOfWeek.entries.toSet(),
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                    query = "",
+                    enabled = false,
+                )
+            reconcileCheckDao.upsert(check1)
+            reconcileCheckDao.upsert(check2)
+
+            syncViewModel.sync()
+
+            val expected = reconcileCheckDao.getAll()
+            assertEquals(expected, sent.await())
+        }
+
+    @Test
+    fun `clearAndInsert replaces existing checks`() =
+        runTest {
+            val existing =
+                ReconcileCheck(
+                    id = "old-check",
+                    tag = "OldTag",
+                    matchType = ReconcileCheckMatchType.ANY_ENTRY,
+                )
+            val replacement =
+                ReconcileCheck(
+                    id = "new-check",
+                    tag = "NewTag",
+                    daysOfWeek = setOf(DayOfWeek.FRIDAY),
+                    matchType = ReconcileCheckMatchType.STARTS_WITH,
+                    query = "Summary",
+                    enabled = false,
+                )
+            reconcileCheckDao.upsert(existing)
+
+            reconcileCheckDao.clearAndInsert(listOf(replacement))
+
+            assertEquals(listOf(replacement), reconcileCheckDao.getAll())
         }
 }

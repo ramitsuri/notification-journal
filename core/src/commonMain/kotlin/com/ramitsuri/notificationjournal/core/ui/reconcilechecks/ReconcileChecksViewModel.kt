@@ -7,6 +7,7 @@ import com.ramitsuri.notificationjournal.core.data.TagsDao
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.ReconcileCheckMatchType
 import com.ramitsuri.notificationjournal.core.model.Tag
+import com.ramitsuri.notificationjournal.core.network.DataSendHelper
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ class ReconcileChecksViewModel
     constructor(
         private val dao: ReconcileCheckDao,
         private val tagsDao: TagsDao,
+        private val dataSendHelper: DataSendHelper,
     ) : ViewModel() {
         private val _state = MutableStateFlow(ReconcileChecksViewState())
         val state: StateFlow<ReconcileChecksViewState> = _state
@@ -147,6 +149,12 @@ class ReconcileChecksViewModel
         fun delete(check: ReconcileCheck) {
             viewModelScope.launch {
                 dao.delete(check)
+            }
+        }
+
+        fun sync() {
+            viewModelScope.launch {
+                dataSendHelper.sendReconcileChecks(dao.getAll())
             }
         }
     }

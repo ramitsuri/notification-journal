@@ -367,6 +367,7 @@ fun NavGraph(
                     onQueryUpdated = viewModel::queryUpdated,
                     onAddOrEditApproved = viewModel::save,
                     onAddOrEditCanceled = viewModel::onAddOrEditCanceled,
+                    onSyncRequested = viewModel::sync,
                     onBack = { navigator.goBack() },
                 )
             }

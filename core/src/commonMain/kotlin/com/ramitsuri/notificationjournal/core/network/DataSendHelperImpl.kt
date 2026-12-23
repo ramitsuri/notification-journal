@@ -2,6 +2,7 @@ package com.ramitsuri.notificationjournal.core.network
 
 import co.touchlab.kermit.Logger
 import com.ramitsuri.notificationjournal.core.model.DataHostProperties
+import com.ramitsuri.notificationjournal.core.model.ReconcileCheck
 import com.ramitsuri.notificationjournal.core.model.Tag
 import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.sync.Entity
@@ -34,6 +35,12 @@ internal class DataSendHelperImpl(
         Entity
             .Templates(
                 data = templates,
+            ).send()
+
+    override suspend fun sendReconcileChecks(checks: List<ReconcileCheck>): Boolean =
+        Entity
+            .ReconcileChecks(
+                data = checks,
             ).send()
 
     override suspend fun sendClearDaysAndInsertEntries(
