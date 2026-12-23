@@ -285,12 +285,20 @@
 
     <string name="reference_notes">Reference notes</string>
     <string name="reference_notes_empty">No reference notes yet</string>
+    <string name="reference_notes_filter_empty">No matching reference notes</string>
     <string name="reference_note_add_title">Add Reference Note</string>
     <string name="reference_note_edit_title">Edit Reference Note</string>
     <string name="reference_note_topic_label">Topic</string>
     <string name="reference_note_text_label">Text</string>
     <string name="reference_note_delete_confirm_title">Delete reference note?</string>
     <string name="reference_note_delete_confirm_message">This reference note will be deleted.</string>
+    <string name="reference_note_rename_topic_title">Rename topic</string>
+    <string name="reference_note_rename_topic_label">New topic name</string>
+    <string name="reference_note_rename_merge_hint">Will merge into \'%1$s\'</string>
+    <string name="reference_note_add_to_topic">Add note to topic</string>
+    <string name="reference_note_rename_topic">Rename topic</string>
+    <string name="filter_reference_notes">Filter reference notes</string>
+    <string name="clear_filter">Clear filter</string>
     <string name="discard">Discard</string>
     <string name="save">Save</string>
 </resources>

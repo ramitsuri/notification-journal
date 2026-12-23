@@ -104,4 +104,36 @@ class ReferenceNoteRepository(
         dao.upsert(deletedNote)
         return true
     }
+
+    suspend fun renameTopic(oldTopic: String, newTopic: String): Int {
+        val trimmedNewTopic = newTopic.trim()
+        if (trimmedNewTopic.isBlank() || trimmedNewTopic == oldTopic) {
+            return 0
+        }
+
+        val activeNotes = dao.getActive()
+        val notesToRename = activeNotes.filter { it.topic == oldTopic }
+        if (notesToRename.isEmpty()) {
+            return 0
+        }
+
+        val existingOtherTopicMatch = activeNotes
+            .map { it.topic }
+            .filter { it != oldTopic }
+            .firstOrNull { it.equals(trimmedNewTopic, ignoreCase = true) }
+
+        val targetTopic = existingOtherTopicMatch ?: trimmedNewTopic
+
+        val now = clock.now()
+        val updatedNotes = notesToRename.map { note ->
+            note.copy(
+                topic = targetTopic,
+                updatedAt = now,
+                uploaded = false,
+            )
+        }
+
+        dao.upsertAll(updatedNotes)
+        return updatedNotes.size
+    }
 }

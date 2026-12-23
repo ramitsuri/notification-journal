@@ -20,6 +20,8 @@ class ReferenceNotesViewModel
         private val _state = MutableStateFlow(ReferenceNotesState())
         val state: StateFlow<ReferenceNotesState> = _state
 
+        private var rawGroups: List<ReferenceNoteGroup> = emptyList()
+
         init {
             viewModelScope.launch {
                 combine(
@@ -28,19 +30,40 @@ class ReferenceNotesViewModel
                 ) { groups, topics ->
                     groups to topics
                 }.collect { (groups, topics) ->
+                    rawGroups = groups
                     _state.update { currentState ->
+                        val filteredGroups = filterGroups(groups, currentState.filterQuery)
                         val updatedEditor =
                             currentState.editorState?.copy(
                                 allTopics = topics,
                             )
+                        val updatedRename =
+                            currentState.renameTopicState?.copy(
+                                allTopics = topics,
+                            )
                         currentState.copy(
-                            groups = groups,
+                            groups = filteredGroups,
                             allTopics = topics,
                             editorState = updatedEditor,
+                            renameTopicState = updatedRename,
                         )
                     }
                 }
             }
+        }
+
+        fun onFilterQueryChanged(query: String) {
+            _state.update { currentState ->
+                val filteredGroups = filterGroups(rawGroups, query)
+                currentState.copy(
+                    filterQuery = query,
+                    groups = filteredGroups,
+                )
+            }
+        }
+
+        fun onClearFilterClicked() {
+            onFilterQueryChanged("")
         }
 
         fun onAddClicked() {
@@ -53,6 +76,23 @@ class ReferenceNotesViewModel
                             topic = "",
                             text = "",
                             initialTopic = "",
+                            initialText = "",
+                            allTopics = allTopics,
+                        ),
+                )
+            }
+        }
+
+        fun onAddToTopicClicked(topic: String) {
+            val allTopics = _state.value.allTopics
+            _state.update {
+                it.copy(
+                    editorState =
+                        ReferenceNoteEditorState(
+                            editingId = null,
+                            topic = topic,
+                            text = "",
+                            initialTopic = topic,
                             initialText = "",
                             allTopics = allTopics,
                         ),
@@ -164,12 +204,74 @@ class ReferenceNotesViewModel
                 repository.delete(editingId)
             }
         }
+
+        fun onRenameTopicClicked(topic: String) {
+            val allTopics = _state.value.allTopics
+            _state.update {
+                it.copy(
+                    renameTopicState =
+                        RenameTopicDialogState(
+                            originalTopic = topic,
+                            newTopic = topic,
+                            allTopics = allTopics,
+                        ),
+                )
+            }
+        }
+
+        fun onRenameTopicTextChanged(value: String) {
+            _state.update { currentState ->
+                val renameState = currentState.renameTopicState ?: return@update currentState
+                currentState.copy(renameTopicState = renameState.copy(newTopic = value))
+            }
+        }
+
+        fun onRenameTopicDismiss() {
+            _state.update { it.copy(renameTopicState = null) }
+        }
+
+        fun onRenameTopicConfirm() {
+            val renameState = _state.value.renameTopicState ?: return
+            if (!renameState.canSave) return
+            val originalTopic = renameState.originalTopic
+            val newTopic = renameState.newTopic
+
+            _state.update { it.copy(renameTopicState = null) }
+
+            viewModelScope.launch {
+                repository.renameTopic(originalTopic, newTopic)
+            }
+        }
+
+        private fun filterGroups(
+            allGroups: List<ReferenceNoteGroup>,
+            query: String,
+        ): List<ReferenceNoteGroup> {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return allGroups
+            return allGroups.mapNotNull { group ->
+                if (group.topic.contains(trimmed, ignoreCase = true)) {
+                    group
+                } else {
+                    val matchingNotes = group.notes.filter { note ->
+                        note.text.contains(trimmed, ignoreCase = true)
+                    }
+                    if (matchingNotes.isNotEmpty()) {
+                        group.copy(notes = matchingNotes)
+                    } else {
+                        null
+                    }
+                }
+            }
+        }
     }
 
 data class ReferenceNotesState(
     val groups: List<ReferenceNoteGroup> = emptyList(),
     val allTopics: List<String> = emptyList(),
+    val filterQuery: String = "",
     val editorState: ReferenceNoteEditorState? = null,
+    val renameTopicState: RenameTopicDialogState? = null,
 )
 
 data class ReferenceNoteEditorState(
@@ -199,6 +301,26 @@ data class ReferenceNoteEditorState(
                 allTopics.filter {
                     it.contains(trimmed, ignoreCase = true) && it != trimmed
                 }
+            }
+        }
+}
+
+data class RenameTopicDialogState(
+    val originalTopic: String,
+    val newTopic: String = "",
+    val allTopics: List<String> = emptyList(),
+) {
+    val trimmedNewTopic: String get() = newTopic.trim()
+
+    val canSave: Boolean
+        get() = trimmedNewTopic.isNotEmpty() && trimmedNewTopic != originalTopic
+
+    val mergeTargetTopic: String?
+        get() {
+            val trimmed = trimmedNewTopic
+            if (trimmed.isEmpty() || trimmed == originalTopic) return null
+            return allTopics.firstOrNull { existing ->
+                existing != originalTopic && existing.equals(trimmed, ignoreCase = true)
             }
         }
 }

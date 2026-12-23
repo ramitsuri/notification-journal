@@ -383,7 +383,10 @@ fun NavGraph(
                 val viewState by viewModel.state.collectAsStateWithLifecycle()
                 ReferenceNotesScreen(
                     state = viewState,
+                    onFilterQueryChanged = viewModel::onFilterQueryChanged,
+                    onClearFilterClicked = viewModel::onClearFilterClicked,
                     onAddClicked = viewModel::onAddClicked,
+                    onAddToTopicClicked = viewModel::onAddToTopicClicked,
                     onEditClicked = viewModel::onEditClicked,
                     onTopicChanged = viewModel::onTopicChanged,
                     onSuggestionClicked = viewModel::onSuggestionClicked,
@@ -395,6 +398,10 @@ fun NavGraph(
                     onDeleteClicked = viewModel::onDeleteClicked,
                     onDeleteCancel = viewModel::onDeleteCancel,
                     onDeleteConfirm = viewModel::onDeleteConfirm,
+                    onRenameTopicClicked = viewModel::onRenameTopicClicked,
+                    onRenameTopicTextChanged = viewModel::onRenameTopicTextChanged,
+                    onRenameTopicDismiss = viewModel::onRenameTopicDismiss,
+                    onRenameTopicConfirm = viewModel::onRenameTopicConfirm,
                     onBack = { navigator.goBack() },
                 )
             }

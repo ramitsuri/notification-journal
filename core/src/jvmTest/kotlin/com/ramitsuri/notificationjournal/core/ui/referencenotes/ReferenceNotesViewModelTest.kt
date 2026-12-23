@@ -197,4 +197,116 @@ class ReferenceNotesViewModelTest {
             val stateAfterDelete = viewModel.state.first { it.groups.isEmpty() && it.editorState == null }
             assertTrue(stateAfterDelete.groups.isEmpty())
         }
+
+    @Test
+    fun `inline filtering filters groups by topic or body text case-insensitively while allTopics remains unfiltered`() =
+        runTest {
+            repository.create("Gift Ideas", "Buy a book")
+            repository.create("Gift Ideas", "Buy a watch")
+            repository.create("Health", "Drink water")
+            repository.create("Health", "Buy vitamins")
+
+            viewModel.state.first { it.groups.size == 2 }
+
+            // Matching Topic name -> includes Topic with ALL notes
+            viewModel.onFilterQueryChanged("gift")
+            var state = viewModel.state.value
+            assertEquals("gift", state.filterQuery)
+            assertEquals(listOf("Gift Ideas"), state.groups.map { it.topic })
+            assertEquals(2, state.groups.single().notes.size)
+            assertEquals(listOf("Gift Ideas", "Health"), state.allTopics) // Unfiltered!
+
+            // Matching body text in multiple topics -> includes topics with only matching notes
+            viewModel.onFilterQueryChanged("buy")
+            state = viewModel.state.value
+            assertEquals(2, state.groups.size)
+            assertEquals("Gift Ideas", state.groups[0].topic)
+            assertEquals(2, state.groups[0].notes.size) // Both match "buy"
+            assertEquals("Health", state.groups[1].topic)
+            assertEquals(1, state.groups[1].notes.size) // Only "Buy vitamins" matches "buy"
+            assertEquals("Buy vitamins", state.groups[1].notes.single().text)
+
+            // Body text matching single note
+            viewModel.onFilterQueryChanged("water")
+            state = viewModel.state.value
+            assertEquals(1, state.groups.size)
+            assertEquals("Health", state.groups.single().topic)
+            assertEquals("Drink water", state.groups.single().notes.single().text)
+
+            // No match
+            viewModel.onFilterQueryChanged("nonexistent")
+            state = viewModel.state.value
+            assertTrue(state.groups.isEmpty())
+            assertEquals(listOf("Gift Ideas", "Health"), state.allTopics)
+
+            // Clear filter
+            viewModel.onClearFilterClicked()
+            state = viewModel.state.value
+            assertEquals("", state.filterQuery)
+            assertEquals(2, state.groups.size)
+        }
+
+    @Test
+    fun `onAddToTopicClicked pre-fills topic with isDirty false`() =
+        runTest {
+            repository.create("Health", "Drink water")
+            viewModel.state.first { it.groups.size == 1 }
+
+            viewModel.onAddToTopicClicked("Health")
+            val editor = viewModel.state.value.editorState
+            assertNotNull(editor)
+            assertEquals("Health", editor?.topic)
+            assertEquals("", editor?.text)
+            assertEquals("Health", editor?.initialTopic)
+            assertEquals("", editor?.initialText)
+            assertFalse(editor?.isDirty == true)
+            assertFalse(editor?.canSave == true) // Text is empty
+
+            // Dismiss immediately without dirty check dialog
+            viewModel.onDismissRequested()
+            assertNull(viewModel.state.value.editorState)
+        }
+
+    @Test
+    fun `rename topic dialog validation mergeTargetTopic detection and confirmation`() =
+        runTest {
+            repository.create("Gift Ideas", "Buy a book")
+            repository.create("Gifts", "Buy a watch")
+            viewModel.state.first { it.allTopics.size == 2 }
+
+            // Open rename dialog for "Gift Ideas"
+            viewModel.onRenameTopicClicked("Gift Ideas")
+            var renameState = viewModel.state.value.renameTopicState
+            assertNotNull(renameState)
+            assertEquals("Gift Ideas", renameState?.originalTopic)
+            assertEquals("Gift Ideas", renameState?.newTopic)
+            assertFalse(renameState?.canSave == true) // Same topic initially
+            assertNull(renameState?.mergeTargetTopic)
+
+            // Type blank -> canSave false
+            viewModel.onRenameTopicTextChanged("   ")
+            renameState = viewModel.state.value.renameTopicState
+            assertFalse(renameState?.canSave == true)
+
+            // Type recase "gift ideas" -> canSave true, mergeTargetTopic null
+            viewModel.onRenameTopicTextChanged("gift ideas")
+            renameState = viewModel.state.value.renameTopicState
+            assertTrue(renameState?.canSave == true)
+            assertNull(renameState?.mergeTargetTopic)
+
+            // Type merge target "gifts" -> matches existing "Gifts" case-insensitively -> mergeTargetTopic = "Gifts"
+            viewModel.onRenameTopicTextChanged("gifts")
+            renameState = viewModel.state.value.renameTopicState
+            assertTrue(renameState?.canSave == true)
+            assertEquals("Gifts", renameState?.mergeTargetTopic)
+
+            // Confirm rename -> merges "Gift Ideas" into "Gifts"
+            viewModel.onRenameTopicConfirm()
+            val stateAfterConfirm = viewModel.state.first {
+                it.renameTopicState == null && it.allTopics == listOf("Gifts")
+            }
+            assertEquals(1, stateAfterConfirm.groups.size)
+            assertEquals("Gifts", stateAfterConfirm.groups.single().topic)
+            assertEquals(2, stateAfterConfirm.groups.single().notes.size)
+        }
 }

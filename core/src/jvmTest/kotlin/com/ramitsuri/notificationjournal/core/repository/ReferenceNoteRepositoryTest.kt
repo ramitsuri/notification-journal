@@ -177,4 +177,68 @@ class ReferenceNoteRepositoryTest {
         assertEquals("banana", groups[1].topic)
         assertEquals(listOf(noteB1.id), groups[1].notes.map { it.id })
     }
+
+    @Test
+    fun `renameTopic rejects blank newTopic or exact match and returns 0`() = runTest {
+        repository.create("Gift Ideas", "Book")
+
+        // Blank newTopic
+        assertEquals(0, repository.renameTopic("Gift Ideas", "   "))
+
+        // Exact match
+        assertEquals(0, repository.renameTopic("Gift Ideas", "Gift Ideas"))
+
+        // Non-existent oldTopic
+        assertEquals(0, repository.renameTopic("NonExistent", "New Topic"))
+    }
+
+    @Test
+    fun `renameTopic handles standard rename and updates all affected notes`() = runTest {
+        testClock.now = Instant.parse("2025-01-01T10:00:00Z")
+        val note1 = repository.create("Gift Ideas", "Book")!!
+        val note2 = repository.create("Gift Ideas", "Watch")!!
+
+        testClock.now = Instant.parse("2025-01-01T12:00:00Z")
+        val updatedCount = repository.renameTopic("Gift Ideas", "Presents")
+        assertEquals(2, updatedCount)
+
+        val topics = repository.observeTopics().first()
+        assertEquals(listOf("Presents"), topics)
+
+        val active = repository.observeActive().first()
+        assertEquals(2, active.size)
+        assertTrue(active.all { it.topic == "Presents" })
+        assertTrue(active.all { it.updatedAt == Instant.parse("2025-01-01T12:00:00Z") })
+        assertTrue(active.all { !it.uploaded })
+        assertEquals(note1.createdAt, active.first { it.id == note1.id }.createdAt)
+        assertEquals(note2.createdAt, active.first { it.id == note2.id }.createdAt)
+    }
+
+    @Test
+    fun `renameTopic handles case-only recase`() = runTest {
+        repository.create("gift ideas", "Book")!!
+
+        val updatedCount = repository.renameTopic("gift ideas", "Gift Ideas")
+        assertEquals(1, updatedCount)
+
+        val topics = repository.observeTopics().first()
+        assertEquals(listOf("Gift Ideas"), topics)
+    }
+
+    @Test
+    fun `renameTopic merges into existing Topic reusing canonical casing of target`() = runTest {
+        repository.create("Gifts", "Watch")!!
+        repository.create("Gift Ideas", "Book")!!
+
+        val updatedCount = repository.renameTopic("Gift Ideas", "gifts")
+        assertEquals(1, updatedCount)
+
+        val topics = repository.observeTopics().first()
+        assertEquals(listOf("Gifts"), topics)
+
+        val groups = repository.observeGroups().first()
+        assertEquals(1, groups.size)
+        assertEquals("Gifts", groups[0].topic)
+        assertEquals(2, groups[0].notes.size)
+    }
 }
