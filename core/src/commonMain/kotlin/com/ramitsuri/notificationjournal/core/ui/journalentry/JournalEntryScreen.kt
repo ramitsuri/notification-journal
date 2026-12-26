@@ -117,6 +117,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryDayConfi
 import com.ramitsuri.notificationjournal.core.ui.components.JournalEntryToolbarActions
 import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
+import com.ramitsuri.notificationjournal.core.ui.components.ReconcileCheckSummaries
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
 import com.ramitsuri.notificationjournal.core.ui.theme.Motion
@@ -231,9 +232,7 @@ fun JournalEntryScreen(
                 onConfirm = { onEntryScreenAction(EntryScreenAction.ConfirmReconcileAnyway) },
                 onDismiss = { onEntryScreenAction(EntryScreenAction.DismissReconcileDialog) },
             ) {
-                reconcileDialog.failedCheckSummaries.forEach { summary ->
-                    Text(text = "• $summary")
-                }
+                ReconcileCheckSummaries(summaries = reconcileDialog.failedCheckSummaries)
             }
         }
 

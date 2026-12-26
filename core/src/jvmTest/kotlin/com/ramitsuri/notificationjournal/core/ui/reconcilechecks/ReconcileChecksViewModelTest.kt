@@ -79,11 +79,11 @@ class ReconcileChecksViewModelTest {
             val byId = state.checks.associateBy { it.check.id }
             val existingTagItem = byId.getValue("check-1")
             assertFalse(existingTagItem.isMissingTag)
-            assertEquals("Every day • Health • at least 1 entry", existingTagItem.summary)
+            assertEquals("Health • Every day • at least 1 entry", existingTagItem.summary)
 
             val missingTagItem = byId.getValue("check-2")
             assertTrue(missingTagItem.isMissingTag)
-            assertEquals("Every day • DeletedTag • starts with \"Commute\"", missingTagItem.summary)
+            assertEquals("DeletedTag • Every day • starts with \"Commute\"", missingTagItem.summary)
         }
 
     @Test

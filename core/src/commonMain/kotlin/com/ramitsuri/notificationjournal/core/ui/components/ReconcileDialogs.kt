@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,6 +95,20 @@ fun ReconcileChecksWarningDialog(
 }
 
 @Composable
+fun ReconcileCheckSummaries(summaries: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        summaries.forEachIndexed { index, summary ->
+            if (index > 0) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+            }
+            Text(text = summary)
+        }
+    }
+}
+
+@Composable
 fun FailingReconcileChecksDialog(
     failingChecks: List<ReconcileCheck>,
     onDismiss: () -> Unit,
@@ -103,9 +118,7 @@ fun FailingReconcileChecksDialog(
         onConfirm = onDismiss,
         onDismiss = onDismiss,
     ) {
-        failingChecks.forEach { check ->
-            Text(text = "• ${check.summary()}")
-        }
+        ReconcileCheckSummaries(summaries = failingChecks.map { it.summary() })
     }
 }
 

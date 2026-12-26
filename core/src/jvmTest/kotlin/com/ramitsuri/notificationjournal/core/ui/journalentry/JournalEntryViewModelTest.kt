@@ -365,7 +365,7 @@ class JournalEntryViewModelTest : BaseTest() {
             assertEquals(
                 ReconcileDialogState.FailedChecks(
                     date = testDate,
-                    failedCheckSummaries = listOf("Tue, Wed • Activity • contains \"to\", \"work\""),
+                    failedCheckSummaries = listOf("Activity • Tue, Wed • contains \"to\", \"work\""),
                 ),
                 warningState.reconcileDialogState,
             )

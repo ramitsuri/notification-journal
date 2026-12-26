@@ -22,7 +22,7 @@ class ReconcileCheckTest {
             )
 
         assertEquals(
-            "Every day • Feeling • at least 1 entry",
+            "Feeling • Every day • at least 1 entry",
             check.summary(),
         )
     }
@@ -39,7 +39,7 @@ class ReconcileCheckTest {
             )
 
         assertEquals(
-            "Tue, Wed, Thu • Activity • at least 1 entry",
+            "Activity • Tue, Wed, Thu • at least 1 entry",
             check.summary(),
         )
     }
@@ -56,7 +56,7 @@ class ReconcileCheckTest {
             )
 
         assertEquals(
-            "Every day • Health • starts with \"Woke up at\"",
+            "Health • Every day • starts with \"Woke up at\"",
             check.summary(),
         )
     }
@@ -73,7 +73,7 @@ class ReconcileCheckTest {
             )
 
         assertEquals(
-            "Tue, Wed, Thu • Activity • contains \"to\", \"work\"",
+            "Activity • Tue, Wed, Thu • contains \"to\", \"work\"",
             check.summary(),
         )
     }
@@ -90,7 +90,7 @@ class ReconcileCheckTest {
             )
 
         assertEquals(
-            "Mon, Fri, Sat, Sun • Journal • at least 1 entry",
+            "Journal • Mon, Fri, Sat, Sun • at least 1 entry",
             check.summary(),
         )
     }

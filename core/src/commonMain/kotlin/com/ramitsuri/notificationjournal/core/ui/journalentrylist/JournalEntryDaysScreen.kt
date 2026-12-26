@@ -75,6 +75,7 @@ import com.ramitsuri.notificationjournal.core.model.DateWithCount
 import com.ramitsuri.notificationjournal.core.ui.components.Date
 import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
+import com.ramitsuri.notificationjournal.core.ui.components.ReconcileCheckSummaries
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
 import com.ramitsuri.notificationjournal.core.ui.nav.LocalIsListDetailScene
@@ -262,9 +263,7 @@ fun JournalEntryDaysScreen(
                                 text = dayMonthDate(toFormat = failedDay.date),
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            failedDay.failedCheckSummaries.forEach { summary ->
-                                Text(text = "• $summary")
-                            }
+                            ReconcileCheckSummaries(summaries = failedDay.failedCheckSummaries)
                         }
                     }
                 }

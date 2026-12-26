@@ -53,7 +53,7 @@ data class ReconcileCheck(
                     "contains $words"
                 }
             }
-        return "$daysSummary • $tag • $conditionSummary"
+        return "$tag • $daysSummary • $conditionSummary"
     }
 
     internal fun queryWords(): List<String> =
