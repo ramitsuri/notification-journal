@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.ReferenceNote
 import com.ramitsuri.notificationjournal.core.model.ReferenceNoteGroup
 import com.ramitsuri.notificationjournal.core.ui.components.Toolbar
+import com.ramitsuri.notificationjournal.core.ui.components.dialogConfirmCancelKeys
 import notificationjournal.core.generated.resources.Res
 import notificationjournal.core.generated.resources.add_entry_content_description
 import notificationjournal.core.generated.resources.cancel
@@ -102,6 +103,7 @@ fun ReferenceNotesScreen(
         if (editorState.showDiscardDialog) {
             AlertDialog(
                 onDismissRequest = onDiscardCancel,
+                modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDiscardCancel, onConfirm = onDiscardConfirm),
                 title = { Text(stringResource(Res.string.unsaved_warning_message)) },
                 confirmButton = {
                     TextButton(onClick = onDiscardConfirm) {
@@ -117,6 +119,7 @@ fun ReferenceNotesScreen(
         } else if (editorState.showDeleteConfirmDialog) {
             AlertDialog(
                 onDismissRequest = onDeleteCancel,
+                modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDeleteCancel, onConfirm = onDeleteConfirm),
                 title = { Text(stringResource(Res.string.reference_note_delete_confirm_title)) },
                 text = { Text(stringResource(Res.string.reference_note_delete_confirm_message)) },
                 confirmButton = {

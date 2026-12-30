@@ -1,6 +1,7 @@
 package com.ramitsuri.notificationjournal.core.ui.journalentrylist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +53,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +80,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileCheckSummaries
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
+import com.ramitsuri.notificationjournal.core.ui.components.dialogConfirmCancelKeys
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
 import com.ramitsuri.notificationjournal.core.ui.nav.LocalIsListDetailScene
 import com.ramitsuri.notificationjournal.core.ui.theme.deriveNestedContainerColor
@@ -130,6 +134,12 @@ fun JournalEntryDaysScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     // The view needs to be focussed for it to receive keyboard events
     val focusRequester = rememberShortcutsFocusRequester(state.dateWithCountList, enabled = ownsKeyboardShortcuts)
+    var keyboardHighlightDate by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(state.dateWithCountList) {
+        if (keyboardHighlightDate != null && state.dateWithCountList.none { it.date == keyboardHighlightDate }) {
+            keyboardHighlightDate = null
+        }
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier =
@@ -140,6 +150,60 @@ fun JournalEntryDaysScreen(
                 .focusable()
                 .onKeyEvent {
                     if (
+                        it.key == Key.DirectionDown &&
+                        it.type == KeyEventType.KeyDown
+                    ) {
+                        if (state.dateWithCountList.isEmpty()) {
+                            false
+                        } else if (it.isMetaPressed) {
+                            keyboardHighlightDate = state.dateWithCountList.last().date
+                            true
+                        } else {
+                            val currentIndex = state.dateWithCountList.indexOfFirst { item -> item.date == keyboardHighlightDate }
+                            val nextIndex =
+                                if (currentIndex == -1) {
+                                    0
+                                } else {
+                                    (currentIndex + 1).coerceAtMost(state.dateWithCountList.lastIndex)
+                                }
+                            keyboardHighlightDate = state.dateWithCountList[nextIndex].date
+                            true
+                        }
+                    } else if (
+                        it.key == Key.DirectionUp &&
+                        it.type == KeyEventType.KeyDown
+                    ) {
+                        if (state.dateWithCountList.isEmpty()) {
+                            false
+                        } else if (it.isMetaPressed) {
+                            keyboardHighlightDate = state.dateWithCountList.first().date
+                            true
+                        } else {
+                            val currentIndex = state.dateWithCountList.indexOfFirst { item -> item.date == keyboardHighlightDate }
+                            val prevIndex =
+                                if (currentIndex == -1) {
+                                    state.dateWithCountList.lastIndex
+                                } else {
+                                    (currentIndex - 1).coerceAtLeast(0)
+                                }
+                            keyboardHighlightDate = state.dateWithCountList[prevIndex].date
+                            true
+                        }
+                    } else if (
+                        (it.key == Key.Enter || it.key == Key.NumPadEnter) &&
+                        !it.isMetaPressed &&
+                        !it.isCtrlPressed &&
+                        !it.isAltPressed &&
+                        it.type == KeyEventType.KeyDown
+                    ) {
+                        val date = keyboardHighlightDate
+                        if (date != null) {
+                            onDateSelected(date)
+                            true
+                        } else {
+                            false
+                        }
+                    } else if (
                         it.isMetaPressed &&
                         it.key == Key.N &&
                         it.type == KeyEventType.KeyUp
@@ -192,6 +256,7 @@ fun JournalEntryDaysScreen(
         ) {
             List(
                 selectedDate = state.selectedDate,
+                keyboardHighlightDate = keyboardHighlightDate,
                 dateWithCountList = state.dateWithCountList,
                 todayDate = state.todayDate,
                 onClick = onDateSelected,
@@ -278,6 +343,7 @@ fun JournalEntryDaysScreen(
 private fun List(
     modifier: Modifier,
     selectedDate: LocalDate?,
+    keyboardHighlightDate: LocalDate?,
     todayDate: LocalDate?,
     dateWithCountList: List<DateWithCount>,
     onClick: (LocalDate) -> Unit,
@@ -295,9 +361,18 @@ private fun List(
             )
         }
     } else {
+        val lazyListState = rememberLazyListState()
+        LaunchedEffect(keyboardHighlightDate, dateWithCountList) {
+            val targetDate = keyboardHighlightDate ?: return@LaunchedEffect
+            val targetIndex = dateWithCountList.indexOfFirst { it.date == targetDate }
+            if (targetIndex != -1) {
+                lazyListState.animateScrollToItem(targetIndex)
+            }
+        }
         val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
+            state = lazyListState,
             modifier = modifier,
             contentPadding =
                 PaddingValues(
@@ -316,6 +391,7 @@ private fun List(
                 DateWithCountItem(
                     dateWithCount = dateWithCount,
                     isSelected = dateWithCount.date == selectedDate,
+                    isKeyboardHighlighted = dateWithCount.date == keyboardHighlightDate,
                     isToday = dateWithCount.date == todayDate,
                     showYear = todayDate != null && dateWithCount.date.year != todayDate.year,
                     onClick = { onClick(dateWithCount.date) },
@@ -329,6 +405,7 @@ private fun List(
 private fun DateWithCountItem(
     dateWithCount: DateWithCount,
     isSelected: Boolean,
+    isKeyboardHighlighted: Boolean,
     isToday: Boolean,
     showYear: Boolean,
     onClick: () -> Unit,
@@ -375,7 +452,17 @@ private fun DateWithCountItem(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(containerBg)
-                .clickable(onClick = onClick)
+                .then(
+                    if (isKeyboardHighlighted) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = contentColor.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(28.dp),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).clickable(onClick = onClick)
                 .padding(if (isHero) 20.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -800,8 +887,13 @@ private fun ReconcileAllConfirmationDialog(
 ) {
     var uploadOnSuccess by remember { mutableStateOf(true) }
     if (showReconcileAllConfirmation) {
+        val confirm = {
+            onDismiss()
+            onReconcileAll(uploadOnSuccess)
+        }
         AlertDialog(
             onDismissRequest = onDismiss,
+            modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDismiss, onConfirm = confirm),
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {

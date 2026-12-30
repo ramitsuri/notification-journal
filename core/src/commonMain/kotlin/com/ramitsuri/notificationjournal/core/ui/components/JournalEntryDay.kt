@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -134,6 +135,7 @@ fun JournalEntryDay(
     showConflictDiffInline: Boolean,
     config: JournalEntryDayConfig,
     entryDayHighlight: EntryDayHighlight? = null,
+    keyboardHighlightEntryId: String? = null,
     showContent: Boolean,
     onAction: (DayGroupAction) -> Unit,
     reorderingTag: String? = null,
@@ -173,6 +175,16 @@ fun JournalEntryDay(
                     dayGroup.tagGroups.filter { it.entries.isNotEmpty() }
                 }
             }
+        LaunchedEffect(keyboardHighlightEntryId, visibleTagGroups) {
+            val targetId = keyboardHighlightEntryId ?: return@LaunchedEffect
+            val targetGroupIndex =
+                visibleTagGroups.indexOfFirst { group ->
+                    group.entries.any { it.id == targetId }
+                }
+            if (targetGroupIndex != -1) {
+                lazyColumnState.animateScrollToItem(targetGroupIndex)
+            }
+        }
         val canScroll by remember {
             derivedStateOf {
                 lazyColumnState.canScrollBackward || lazyColumnState.canScrollForward
@@ -236,6 +248,7 @@ fun JournalEntryDay(
                         showConflictDiffInline = showConflictDiffInline,
                         conflicts = conflicts,
                         highlightEntryId = highlightEntryId,
+                        keyboardHighlightEntryId = keyboardHighlightEntryId,
                         reorderingTag = reorderingTag,
                         onAction = onAction,
                     )
@@ -255,6 +268,7 @@ private fun TagGroupCard(
     showConflictDiffInline: Boolean,
     conflicts: List<EntryConflict>,
     highlightEntryId: String?,
+    keyboardHighlightEntryId: String?,
     reorderingTag: String?,
     onAction: (DayGroupAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -426,6 +440,7 @@ private fun TagGroupCard(
                             item = entry,
                             textColor = cardFg,
                             highlight = highlightEntryId == entry.id,
+                            keyboardHighlighted = keyboardHighlightEntryId == entry.id,
                             allowEdits = config.allowEdits,
                             isReordering = isReordering,
                             isFirst = entryIndex == 0,
@@ -444,7 +459,13 @@ private fun TagGroupCard(
                                     .fillMaxWidth()
                                     .clip(tileShape)
                                     .background(nestedBg)
-                                    .onKeyEvent {
+                                    .applyIf(keyboardHighlightEntryId == entry.id) {
+                                        border(
+                                            width = 2.dp,
+                                            color = cardFg.copy(alpha = 0.7f),
+                                            shape = tileShape,
+                                        )
+                                    }.onKeyEvent {
                                         if (it.key == Key.E &&
                                             it.type == KeyEventType.KeyUp &&
                                             config.allowEdits &&
@@ -722,6 +743,7 @@ private fun ListItem(
     item: JournalEntry,
     textColor: Color,
     highlight: Boolean,
+    keyboardHighlighted: Boolean = false,
     allowEdits: Boolean,
     isReordering: Boolean,
     isFirst: Boolean,
@@ -740,6 +762,7 @@ private fun ListItem(
     var showReorderMenu by remember(isReordering) { mutableStateOf(false) }
     var showConflictResolutionDialog by remember { mutableStateOf(false) }
     val highlightColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+    val keyboardHighlightTint = textColor.copy(alpha = 0.08f)
     val mutableInteractionSource = remember { MutableInteractionSource() }
     var isPressed by remember { mutableStateOf(false) }
     LaunchedEffect(isPressed) {
@@ -758,7 +781,9 @@ private fun ListItem(
                     scaleX = scaleFactor
                     scaleY = scaleFactor
                 }.then(modifier)
-                .applyIf(highlight) {
+                .applyIf(keyboardHighlighted) {
+                    background(keyboardHighlightTint)
+                }.applyIf(highlight) {
                     background(highlightColor)
                 }.clickable(
                     interactionSource = mutableInteractionSource,

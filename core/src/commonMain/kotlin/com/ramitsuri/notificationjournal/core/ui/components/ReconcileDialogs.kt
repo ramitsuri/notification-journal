@@ -37,6 +37,7 @@ fun ReconcileBlockerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDismiss, onConfirm = onDismiss),
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -132,6 +133,7 @@ private fun ReconcileChecksAlertDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDismiss, onConfirm = onConfirm),
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {

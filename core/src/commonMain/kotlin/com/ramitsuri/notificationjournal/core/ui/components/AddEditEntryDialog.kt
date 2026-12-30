@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
@@ -61,10 +63,12 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
@@ -88,10 +92,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -195,6 +201,7 @@ fun AddEditEntryDialog(
     var templateClickedForWarning: JournalEntryTemplate? by remember { mutableStateOf(null) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
+    var showTimeKeyboardMode by remember { mutableStateOf(false) }
 
     val onCancelWithWarning = {
         if (textChangeNeedsWarning) {
@@ -243,7 +250,31 @@ fun AddEditEntryDialog(
                 .imePadding()
                 .navigationBarsPadding()
                 .focusable()
-                .onKeyEvent {
+                .onPreviewKeyEvent {
+                    when {
+                        // Meta + D -> Delete entry confirmation
+                        it.isMetaPressed &&
+                            !it.isShiftPressed &&
+                            !it.isAltPressed &&
+                            it.key == Key.D &&
+                            it.type == KeyEventType.KeyDown &&
+                            onDelete != null -> {
+                            showDeleteWarningDialog = true
+                            true
+                        }
+
+                        // Meta + T -> Open time picker in manual keyboard entry mode
+                        it.isMetaPressed &&
+                            it.key == Key.T &&
+                            it.type == KeyEventType.KeyDown -> {
+                            showTimeKeyboardMode = true
+                            showTime = true
+                            true
+                        }
+
+                        else -> false
+                    }
+                }.onKeyEvent {
                     showTemplatesKeyboardShortcutHints = it.isMetaPressed && it.isAltPressed
                     showTagsKeyboardShortcutHints = it.isMetaPressed && it.isAltPressed.not()
 
@@ -594,7 +625,10 @@ fun AddEditEntryDialog(
                 fgColor = editorFg,
                 onBackClick = onCancelWithWarning,
                 onDateClick = { showDate = true },
-                onTimeClick = { showTime = true },
+                onTimeClick = {
+                    showTimeKeyboardMode = false
+                    showTime = true
+                },
             )
 
             Content(
@@ -655,6 +689,7 @@ fun AddEditEntryDialog(
             Time(
                 selectedTime = dateTime.time,
                 palette = dialogPalette,
+                initialKeyboardMode = showTimeKeyboardMode,
                 onTimeSelected = onTimeSelected,
                 onDismiss = { showTime = false },
                 onResetTime = onResetTime,
@@ -796,6 +831,7 @@ private fun DiscardTextWarningDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onCancel, onConfirm = onConfirm),
         title = {
             Text(text = stringResource(Res.string.alert))
         },
@@ -827,6 +863,7 @@ private fun DeleteEntryWarningDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onCancel, onConfirm = onConfirm),
         title = {
             Text(text = stringResource(Res.string.alert))
         },
@@ -1516,6 +1553,7 @@ private fun InlineSpellCorrectionsBar(
 private fun Time(
     selectedTime: LocalTime,
     palette: TagPalette?,
+    initialKeyboardMode: Boolean = false,
     onTimeSelected: (LocalTime) -> Unit,
     onResetTime: () -> Unit,
     onResetTimeToNow: (() -> Unit)?,
@@ -1529,6 +1567,44 @@ private fun Time(
         }
     MaterialTheme(colorScheme = activeColorScheme) {
         Dialog(onDismissRequest = onDismiss) {
+            val state =
+                rememberTimePickerState(
+                    initialHour = selectedTime.hour,
+                    initialMinute = selectedTime.minute,
+                    is24Hour = false,
+                )
+            var keyboardMode by remember(initialKeyboardMode) { mutableStateOf(initialKeyboardMode) }
+            val inputFocusRequester = remember { FocusRequester() }
+            val confirmTime = {
+                onTimeSelected(LocalTime(state.hour, state.minute))
+                onDismiss()
+            }
+            val timeColors =
+                if (palette != null) {
+                    TimePickerDefaults.colors(
+                        clockDialColor = palette.containerNested,
+                        clockDialSelectedContentColor = palette.onAccent,
+                        clockDialContentColor = palette.fgColor,
+                        selectorColor = palette.accent,
+                        containerColor = palette.containerBg,
+                        periodSelectorBorderColor = palette.fgColor.copy(alpha = 0.25f),
+                        periodSelectorSelectedContainerColor = palette.accent,
+                        periodSelectorContainerColor = palette.containerNested,
+                        periodSelectorSelectedContentColor = palette.onAccent,
+                        periodSelectorContentColor = palette.fgColor,
+                        timeSelectorSelectedContainerColor = palette.selectedBg,
+                        timeSelectorContainerColor = palette.containerNested,
+                        timeSelectorSelectedContentColor = palette.fgColor,
+                        timeSelectorContentColor = palette.fgColor,
+                    )
+                } else {
+                    TimePickerDefaults.colors()
+                }
+            LaunchedEffect(keyboardMode) {
+                if (keyboardMode) {
+                    inputFocusRequester.requestFocus()
+                }
+            }
             Card(
                 shape = RoundedCornerShape(28.dp),
                 colors =
@@ -1536,13 +1612,39 @@ private fun Time(
                         containerColor = palette?.containerBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = palette?.fgColor ?: MaterialTheme.colorScheme.onSurface,
                     ),
+                modifier =
+                    Modifier
+                        .dialogConfirmCancelKeys(
+                            onDismiss = onDismiss,
+                            onConfirm = confirmTime,
+                            requestFocus = !keyboardMode,
+                        ).onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown ||
+                                event.isMetaPressed ||
+                                event.isCtrlPressed ||
+                                event.isAltPressed
+                            ) {
+                                return@onPreviewKeyEvent false
+                            }
+                            when (event.key) {
+                                Key.A -> {
+                                    if (state.hour >= 12) {
+                                        state.hour -= 12
+                                    }
+                                    true
+                                }
+
+                                Key.P -> {
+                                    if (state.hour < 12) {
+                                        state.hour += 12
+                                    }
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        },
             ) {
-                val state =
-                    rememberTimePickerState(
-                        initialHour = selectedTime.hour,
-                        initialMinute = selectedTime.minute,
-                        is24Hour = false,
-                    )
                 Column(
                     modifier =
                         Modifier
@@ -1550,59 +1652,50 @@ private fun Time(
                             .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    TimePicker(
-                        state = state,
-                        colors =
-                            if (palette != null) {
-                                TimePickerDefaults.colors(
-                                    clockDialColor = palette.containerNested,
-                                    clockDialSelectedContentColor = palette.onAccent,
-                                    clockDialContentColor = palette.fgColor,
-                                    selectorColor = palette.accent,
-                                    containerColor = palette.containerBg,
-                                    periodSelectorBorderColor = palette.fgColor.copy(alpha = 0.25f),
-                                    periodSelectorSelectedContainerColor = palette.accent,
-                                    periodSelectorContainerColor = palette.containerNested,
-                                    periodSelectorSelectedContentColor = palette.onAccent,
-                                    periodSelectorContentColor = palette.fgColor,
-                                    timeSelectorSelectedContainerColor = palette.selectedBg,
-                                    timeSelectorContainerColor = palette.containerNested,
-                                    timeSelectorSelectedContentColor = palette.fgColor,
-                                    timeSelectorContentColor = palette.fgColor,
-                                )
-                            } else {
-                                TimePickerDefaults.colors()
-                            },
-                    )
+                    if (keyboardMode) {
+                        TimeInput(
+                            state = state,
+                            modifier = Modifier.focusRequester(inputFocusRequester),
+                        )
+                    } else {
+                        TimePicker(
+                            state = state,
+                            colors = timeColors,
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        onResetTimeToNow?.let {
+                        IconButton(onClick = { keyboardMode = !keyboardMode }) {
+                            Icon(
+                                imageVector = if (keyboardMode) Icons.Default.Schedule else Icons.Default.Keyboard,
+                                contentDescription = null,
+                            )
+                        }
+                        Row {
+                            onResetTimeToNow?.let {
+                                TextButton(
+                                    onClick = {
+                                        onResetTimeToNow()
+                                        onDismiss()
+                                    },
+                                ) {
+                                    Text(stringResource(Res.string.now))
+                                }
+                            }
                             TextButton(
                                 onClick = {
-                                    onResetTimeToNow()
+                                    onResetTime()
                                     onDismiss()
                                 },
                             ) {
-                                Text(stringResource(Res.string.now))
+                                Text(stringResource(Res.string.reset))
                             }
-                        }
-                        TextButton(
-                            onClick = {
-                                onResetTime()
-                                onDismiss()
-                            },
-                        ) {
-                            Text(stringResource(Res.string.reset))
-                        }
-                        TextButton(
-                            onClick = {
-                                onTimeSelected(LocalTime(state.hour, state.minute))
-                                onDismiss()
-                            },
-                        ) {
-                            Text(stringResource(Res.string.ok))
+                            TextButton(onClick = confirmTime) {
+                                Text(stringResource(Res.string.ok))
+                            }
                         }
                     }
                 }

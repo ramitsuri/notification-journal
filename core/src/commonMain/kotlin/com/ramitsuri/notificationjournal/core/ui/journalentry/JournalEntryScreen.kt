@@ -119,6 +119,7 @@ import com.ramitsuri.notificationjournal.core.ui.components.JournalFab
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileBlockerDialog
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileCheckSummaries
 import com.ramitsuri.notificationjournal.core.ui.components.ReconcileChecksWarningDialog
+import com.ramitsuri.notificationjournal.core.ui.components.dialogConfirmCancelKeys
 import com.ramitsuri.notificationjournal.core.ui.components.rememberShortcutsFocusRequester
 import com.ramitsuri.notificationjournal.core.ui.theme.Motion
 import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
@@ -202,6 +203,13 @@ fun JournalEntryScreen(
             }
         }
     val focusRequester = rememberShortcutsFocusRequester(selectedDate, entryIds)
+    val visibleEntryIds = entryIds.orEmpty()
+    var keyboardHighlightEntryId by remember(selectedDate) { mutableStateOf<String?>(null) }
+    LaunchedEffect(visibleEntryIds) {
+        if (keyboardHighlightEntryId != null && keyboardHighlightEntryId !in visibleEntryIds) {
+            keyboardHighlightEntryId = null
+        }
+    }
 
     LaunchedEffect(state.contentForCopy) {
         if (state.contentForCopy.isNotEmpty()) {
@@ -259,11 +267,64 @@ fun JournalEntryScreen(
                 .onKeyEvent {
                     when {
                         it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown -> {
-                            focusManager.moveFocus(FocusDirection.Down)
+                            if (visibleEntryIds.isEmpty()) {
+                                false
+                            } else if (it.isMetaPressed) {
+                                keyboardHighlightEntryId = visibleEntryIds.last()
+                                true
+                            } else {
+                                val currentIndex = visibleEntryIds.indexOf(keyboardHighlightEntryId)
+                                val nextIndex =
+                                    if (currentIndex == -1) {
+                                        0
+                                    } else {
+                                        (currentIndex + 1).coerceAtMost(visibleEntryIds.lastIndex)
+                                    }
+                                keyboardHighlightEntryId = visibleEntryIds[nextIndex]
+                                true
+                            }
                         }
 
                         it.key == Key.DirectionUp && it.type == KeyEventType.KeyDown -> {
-                            focusManager.moveFocus(FocusDirection.Up)
+                            if (visibleEntryIds.isEmpty()) {
+                                false
+                            } else if (it.isMetaPressed) {
+                                keyboardHighlightEntryId = visibleEntryIds.first()
+                                true
+                            } else {
+                                val currentIndex = visibleEntryIds.indexOf(keyboardHighlightEntryId)
+                                val prevIndex =
+                                    if (currentIndex == -1) {
+                                        visibleEntryIds.lastIndex
+                                    } else {
+                                        (currentIndex - 1).coerceAtLeast(0)
+                                    }
+                                keyboardHighlightEntryId = visibleEntryIds[prevIndex]
+                                true
+                            }
+                        }
+
+                        it.key == Key.E &&
+                            !it.isMetaPressed &&
+                            !it.isCtrlPressed &&
+                            !it.isAltPressed &&
+                            it.type == KeyEventType.KeyUp &&
+                            !state.isLocked &&
+                            state.reorderingTag == null -> {
+                            val entry =
+                                keyboardHighlightEntryId?.let { id ->
+                                    state.dayGroup
+                                        ?.tagGroups
+                                        ?.asSequence()
+                                        ?.flatMap { group -> group.entries.asSequence() }
+                                        ?.firstOrNull { candidate -> candidate.id == id }
+                                }
+                            if (entry != null) {
+                                onDayGroupAction(DayGroupAction.EditEntry(entry))
+                                true
+                            } else {
+                                false
+                            }
                         }
 
                         (it.key == Key.J || it.key == Key.DirectionLeft) && it.type == KeyEventType.KeyDown -> {
@@ -282,20 +343,20 @@ fun JournalEntryScreen(
                             it.key == Key.N &&
                             it.isShiftPressed &&
                             it.type == KeyEventType.KeyUp -> {
-                            onEntryScreenAction(EntryScreenAction.AddWithDate(null))
-                            true
-                        }
-
-                        it.isMetaPressed &&
-                            it.key == Key.N &&
-                            !it.isShiftPressed &&
-                            it.type == KeyEventType.KeyUp -> {
                             if (state.dayGroup == null) {
                                 false
                             } else {
                                 onEntryScreenAction(EntryScreenAction.AddWithDate(state.dayGroup.date))
                                 true
                             }
+                        }
+
+                        it.isMetaPressed &&
+                            it.key == Key.N &&
+                            !it.isShiftPressed &&
+                            it.type == KeyEventType.KeyUp -> {
+                            onEntryScreenAction(EntryScreenAction.AddWithDate(null))
+                            true
                         }
 
                         it.isMetaPressed &&
@@ -491,6 +552,7 @@ fun JournalEntryScreen(
                                         showConflictDiffInline = state.showConflictDiffInline,
                                         isLocked = state.isLocked,
                                         highlight = state.highlight,
+                                        keyboardHighlightEntryId = keyboardHighlightEntryId,
                                         reorderingTag = state.reorderingTag,
                                         failingReconcileCheckCount = state.failingReconcileChecks.size,
                                         onFailingReconcileChecksClick = {
@@ -682,6 +744,7 @@ private fun UnlockConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.dialogConfirmCancelKeys(onDismiss = onDismiss, onConfirm = onConfirm),
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
@@ -1000,6 +1063,7 @@ private fun List(
     showConflictDiffInline: Boolean,
     isLocked: Boolean,
     highlight: EntryDayHighlight?,
+    keyboardHighlightEntryId: String? = null,
     reorderingTag: String?,
     failingReconcileCheckCount: Int,
     onFailingReconcileChecksClick: () -> Unit,
@@ -1030,6 +1094,7 @@ private fun List(
             },
         showContent = showContent,
         entryDayHighlight = highlight,
+        keyboardHighlightEntryId = keyboardHighlightEntryId,
         failingReconcileCheckCount = failingReconcileCheckCount,
         onFailingReconcileChecksClick = onFailingReconcileChecksClick,
         modifier = modifier,

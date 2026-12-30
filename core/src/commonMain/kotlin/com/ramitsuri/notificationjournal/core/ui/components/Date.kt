@@ -68,7 +68,10 @@ fun Date(
                         containerColor = palette?.containerBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = palette?.fgColor ?: MaterialTheme.colorScheme.onSurface,
                     ),
-                modifier = Modifier.padding(16.dp),
+                modifier =
+                    Modifier
+                        .padding(16.dp)
+                        .dialogConfirmCancelKeys(onDismiss = onDismiss),
             ) {
                 fun Long.toLocalDate(): LocalDate =
                     Instant
