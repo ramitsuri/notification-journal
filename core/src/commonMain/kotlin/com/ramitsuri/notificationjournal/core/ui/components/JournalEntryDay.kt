@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -141,6 +142,7 @@ fun JournalEntryDay(
     reorderingTag: String? = null,
     failingReconcileCheckCount: Int = 0,
     onFailingReconcileChecksClick: (() -> Unit)? = null,
+    onEntryLongClick: ((JournalEntry) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val lazyColumnState = rememberLazyListState(initialFirstVisibleItemIndex = entryDayHighlight?.index ?: 0)
@@ -251,6 +253,7 @@ fun JournalEntryDay(
                         keyboardHighlightEntryId = keyboardHighlightEntryId,
                         reorderingTag = reorderingTag,
                         onAction = onAction,
+                        onEntryLongClick = onEntryLongClick,
                     )
                 }
             }
@@ -271,6 +274,7 @@ private fun TagGroupCard(
     keyboardHighlightEntryId: String?,
     reorderingTag: String?,
     onAction: (DayGroupAction) -> Unit,
+    onEntryLongClick: ((JournalEntry) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val entries = tagGroup.entries
@@ -454,6 +458,12 @@ private fun TagGroupCard(
                             onMoveToBottomRequested = { onAction(DayGroupAction.MoveEntryToBottom(entry, tagGroup)) },
                             onConflictResolved = { onAction(DayGroupAction.ResolveConflict(entry, it)) },
                             showConflictDiffInline = showConflictDiffInline,
+                            onLongClick =
+                                if (!isReordering && onEntryLongClick != null) {
+                                    { onEntryLongClick(entry) }
+                                } else {
+                                    null
+                                },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -757,6 +767,7 @@ private fun ListItem(
     onMoveToBottomRequested: () -> Unit,
     onConflictResolved: (EntryConflict?) -> Unit,
     showConflictDiffInline: Boolean,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showReorderMenu by remember(isReordering) { mutableStateOf(false) }
@@ -785,7 +796,7 @@ private fun ListItem(
                     background(keyboardHighlightTint)
                 }.applyIf(highlight) {
                     background(highlightColor)
-                }.clickable(
+                }.combinedClickable(
                     interactionSource = mutableInteractionSource,
                     indication = null,
                     onClick = {
@@ -796,6 +807,13 @@ private fun ListItem(
                             else -> onEditRequested()
                         }
                     },
+                    onLongClick =
+                        onLongClick?.let { callback ->
+                            {
+                                isPressed = true
+                                callback()
+                            }
+                        },
                 ),
     ) {
         Row(

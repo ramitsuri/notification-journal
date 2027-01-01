@@ -61,6 +61,9 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import com.ramitsuri.notificationjournal.core.model.DayGroup
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
 import com.ramitsuri.notificationjournal.core.model.Tag
+import com.ramitsuri.notificationjournal.core.model.entry.JournalEntry
 import com.ramitsuri.notificationjournal.core.model.voice.VoiceNote
 import com.ramitsuri.notificationjournal.core.ui.components.CircleIconButton
 import com.ramitsuri.notificationjournal.core.ui.components.Date
@@ -126,18 +130,23 @@ import com.ramitsuri.notificationjournal.core.ui.theme.monoMd
 import com.ramitsuri.notificationjournal.core.utils.dayMonthDate
 import com.ramitsuri.notificationjournal.core.utils.dayOfMonthText
 import com.ramitsuri.notificationjournal.core.utils.dayOfWeek
+import com.ramitsuri.notificationjournal.core.utils.hourMinute
 import com.ramitsuri.notificationjournal.core.utils.monthShort
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import notificationjournal.core.generated.resources.Res
+import notificationjournal.core.generated.resources.am
 import notificationjournal.core.generated.resources.back
 import notificationjournal.core.generated.resources.cancel
 import notificationjournal.core.generated.resources.next_day
 import notificationjournal.core.generated.resources.no_items
+import notificationjournal.core.generated.resources.pm
 import notificationjournal.core.generated.resources.previous_day
 import notificationjournal.core.generated.resources.reconcile
 import notificationjournal.core.generated.resources.reconcile_anyway
@@ -181,6 +190,30 @@ fun JournalEntryScreen(
 
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var snackbarJob by remember { mutableStateOf<Job?>(null) }
+    val amString = stringResource(Res.string.am)
+    val pmString = stringResource(Res.string.pm)
+    val showEntryTime: (JournalEntry) -> Unit = { entry ->
+        val message =
+            hourMinute(
+                toFormat = entry.entryTime,
+                amString = amString,
+                pmString = pmString,
+            )
+        snackbarJob?.cancel()
+        snackbarJob =
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                withTimeoutOrNull(3_000L) {
+                    snackbarHostState.showSnackbar(
+                        message = message,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+    }
     val minDate = remember { LocalDate(1970, 1, 1) }
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val dayPages =
@@ -256,8 +289,18 @@ fun JournalEntryScreen(
         )
     }
 
+    fun findHighlightedEntry(): JournalEntry? =
+        keyboardHighlightEntryId?.let { id ->
+            state.dayGroup
+                ?.tagGroups
+                ?.asSequence()
+                ?.flatMap { group -> group.entries.asSequence() }
+                ?.firstOrNull { candidate -> candidate.id == id }
+        }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier =
             Modifier
                 .fillMaxSize()
@@ -311,16 +354,24 @@ fun JournalEntryScreen(
                             it.type == KeyEventType.KeyUp &&
                             !state.isLocked &&
                             state.reorderingTag == null -> {
-                            val entry =
-                                keyboardHighlightEntryId?.let { id ->
-                                    state.dayGroup
-                                        ?.tagGroups
-                                        ?.asSequence()
-                                        ?.flatMap { group -> group.entries.asSequence() }
-                                        ?.firstOrNull { candidate -> candidate.id == id }
-                                }
+                            val entry = findHighlightedEntry()
                             if (entry != null) {
                                 onDayGroupAction(DayGroupAction.EditEntry(entry))
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                        it.key == Key.I &&
+                            !it.isMetaPressed &&
+                            !it.isCtrlPressed &&
+                            !it.isAltPressed &&
+                            it.type == KeyEventType.KeyUp &&
+                            state.reorderingTag == null -> {
+                            val entry = findHighlightedEntry()
+                            if (entry != null) {
+                                showEntryTime(entry)
                                 true
                             } else {
                                 false
@@ -561,6 +612,7 @@ fun JournalEntryScreen(
                                         scrollConnection = scrollBehavior.nestedScrollConnection,
                                         showContent = showContent,
                                         onAction = onDayGroupAction,
+                                        onEntryLongClick = showEntryTime,
                                     )
                                 }
                             }
@@ -1071,6 +1123,7 @@ private fun List(
     scrollConnection: NestedScrollConnection,
     showContent: Boolean,
     onAction: (DayGroupAction) -> Unit,
+    onEntryLongClick: (JournalEntry) -> Unit,
 ) {
     JournalEntryDay(
         dayGroup = dayGroup,
@@ -1097,6 +1150,7 @@ private fun List(
         keyboardHighlightEntryId = keyboardHighlightEntryId,
         failingReconcileCheckCount = failingReconcileCheckCount,
         onFailingReconcileChecksClick = onFailingReconcileChecksClick,
+        onEntryLongClick = onEntryLongClick,
         modifier = modifier,
     )
 }
