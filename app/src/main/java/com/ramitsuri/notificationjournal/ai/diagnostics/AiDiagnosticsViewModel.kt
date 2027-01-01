@@ -1,5 +1,6 @@
 package com.ramitsuri.notificationjournal.ai.diagnostics
 
+import android.app.Application
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +32,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class AiModelInfo(
     val modelName: String = "",
@@ -52,11 +57,31 @@ data class CustomModelInfo(
     val fileSizeFormatted: String? = null,
 )
 
+data class StorageEntryInfo(
+    val relativePath: String,
+    val sizeBytes: Long,
+    val lastModifiedMs: Long,
+    val canRead: Boolean,
+)
+
+data class StorageDirectoryInfo(
+    val label: String,
+    val path: String?,
+    val exists: Boolean = false,
+    val canRead: Boolean = false,
+    val totalBytes: Long = 0L,
+    val totalFileCount: Int = 0,
+    val entries: List<StorageEntryInfo> = emptyList(),
+    val truncatedCount: Int = 0,
+    val error: String? = null,
+)
+
 private data class RefreshResult(
     val modelInfo: AiModelInfo,
     val speechStatus: Int,
     val currentEngine: SpeechEngine,
     val customModelInfo: CustomModelInfo,
+    val storageDirectories: List<StorageDirectoryInfo>,
 )
 
 data class DiagnosticsUiState(
@@ -82,11 +107,13 @@ data class DiagnosticsUiState(
     val customPromptRules: String = "",
     val customRulesSavedMessage: Boolean = false,
     val fallbackLogs: List<LogData> = emptyList(),
+    val storageDirectories: List<StorageDirectoryInfo> = emptyList(),
 )
 
 class AiDiagnosticsViewModel
     @Inject
     constructor(
+        private val application: Application,
         private val customModelDownloader: CustomModelDownloader,
         private val prefManager: PrefManager,
         private val logWriter: DatabaseLogWriter,
@@ -167,7 +194,7 @@ class AiDiagnosticsViewModel
         fun refreshModelInfo() {
             viewModelScope.launch {
                 _uiState.update { it.copy(isRefreshing = true) }
-                val (modelInfo, speechStatus, currentEngine, customModelInfo) =
+                val (modelInfo, speechStatus, currentEngine, customModelInfo, storageDirectories) =
                     withContext(Dispatchers.IO) {
                         val status =
                             try {
@@ -247,7 +274,9 @@ class AiDiagnosticsViewModel
                                 CustomModelInfo()
                             }
 
-                        RefreshResult(modelInfo, speechStat, activeEngine, customInfo)
+                        val storageDirectories = inspectStorageDirectories()
+
+                        RefreshResult(modelInfo, speechStat, activeEngine, customInfo, storageDirectories)
                     }
 
                 _uiState.update {
@@ -256,6 +285,7 @@ class AiDiagnosticsViewModel
                         customModelInfo = customModelInfo,
                         mlKitSpeechStatus = speechStatus,
                         selectedSpeechEngine = currentEngine,
+                        storageDirectories = storageDirectories,
                         isRefreshing = false,
                     )
                 }
@@ -459,6 +489,122 @@ class AiDiagnosticsViewModel
                     }
                 }
             }
+        }
+
+        private fun inspectStorageDirectories(): List<StorageDirectoryInfo> =
+            listOf(
+                scanDirectory("Internal Cache (cacheDir)", application.cacheDir),
+                scanDirectory("External Cache (externalCacheDir)", application.externalCacheDir),
+                scanDirectory("External Files (getExternalFilesDir)", application.getExternalFilesDir(null)),
+                scanDirectory("Internal Files (filesDir)", application.filesDir),
+            )
+
+        private fun scanDirectory(
+            label: String,
+            dir: File?,
+            maxEntries: Int = 50,
+            maxDepth: Int = 6,
+        ): StorageDirectoryInfo {
+            if (dir == null) {
+                return StorageDirectoryInfo(label = label, path = null, error = "Directory returned null")
+            }
+            return try {
+                val exists = dir.exists()
+                val canRead = dir.canRead()
+                if (!exists || !canRead) {
+                    return StorageDirectoryInfo(
+                        label = label,
+                        path = dir.absolutePath,
+                        exists = exists,
+                        canRead = canRead,
+                    )
+                }
+
+                val collected = mutableListOf<StorageEntryInfo>()
+                var totalBytes = 0L
+                var totalCount = 0
+
+                fun walk(
+                    current: File,
+                    depth: Int,
+                ) {
+                    if (depth > maxDepth) return
+                    val children = current.listFiles() ?: return
+                    for (child in children) {
+                        if (child.isDirectory) {
+                            walk(child, depth + 1)
+                        } else {
+                            val size = child.length()
+                            totalBytes += size
+                            totalCount++
+                            val rel = child.relativeTo(dir).path
+                            collected.add(
+                                StorageEntryInfo(
+                                    relativePath = rel,
+                                    sizeBytes = size,
+                                    lastModifiedMs = child.lastModified(),
+                                    canRead = child.canRead(),
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                walk(dir, 0)
+                val sorted = collected.sortedByDescending { it.sizeBytes }
+                val displayed = sorted.take(maxEntries)
+                StorageDirectoryInfo(
+                    label = label,
+                    path = dir.absolutePath,
+                    exists = true,
+                    canRead = true,
+                    totalBytes = totalBytes,
+                    totalFileCount = totalCount,
+                    entries = displayed,
+                    truncatedCount = (sorted.size - displayed.size).coerceAtLeast(0),
+                )
+            } catch (e: Exception) {
+                StorageDirectoryInfo(
+                    label = label,
+                    path = dir.absolutePath,
+                    error = e.message ?: e::class.simpleName,
+                )
+            }
+        }
+
+        fun buildStorageReport(): String {
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+            return buildString {
+                for (dir in _uiState.value.storageDirectories) {
+                    appendLine("=== ${dir.label} ===")
+                    appendLine("Path: ${dir.path ?: "null"}")
+                    if (dir.error != null) {
+                        appendLine("Error: ${dir.error}")
+                    } else if (!dir.exists || !dir.canRead) {
+                        appendLine("exists=${dir.exists}, canRead=${dir.canRead}")
+                    } else {
+                        appendLine(
+                            "Total: ${formatBytes(dir.totalBytes)} (${dir.totalFileCount} files)",
+                        )
+                        for (entry in dir.entries) {
+                            val modified =
+                                if (entry.lastModifiedMs > 0) {
+                                    dateFormat.format(Date(entry.lastModifiedMs))
+                                } else {
+                                    "unknown"
+                                }
+                            val readableFlag = if (entry.canRead) "" else " [unreadable]"
+                            appendLine(
+                                "  ${formatBytes(entry.sizeBytes)} | $modified | ${entry.relativePath}$readableFlag",
+                            )
+                        }
+                        if (dir.truncatedCount > 0) {
+                            appendLine("  ... +${dir.truncatedCount} more files")
+                        }
+                    }
+                    appendLine()
+                }
+            }.trimEnd()
         }
 
         override fun onCleared() {

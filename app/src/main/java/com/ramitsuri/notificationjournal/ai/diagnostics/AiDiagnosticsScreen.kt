@@ -85,6 +85,9 @@ import com.ramitsuri.notificationjournal.core.utils.formatTimeForLogs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +109,7 @@ fun AiDiagnosticsScreen(
     var isSpeechEngineExpanded by rememberSaveable { mutableStateOf(false) }
     var isCustomRulesExpanded by rememberSaveable { mutableStateOf(false) }
     var isPromptsExpanded by rememberSaveable { mutableStateOf(false) }
+    var isStorageExpanded by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1123,8 +1127,192 @@ fun AiDiagnosticsScreen(
                     }
                 }
             }
+
+            // Section 6: Storage & Cache Contents
+            item {
+                StorageContentsCard(
+                    directories = state.storageDirectories,
+                    isExpanded = isStorageExpanded,
+                    onToggleExpand = { isStorageExpanded = !isStorageExpanded },
+                    onCopyReport = {
+                        val report = viewModel.buildStorageReport()
+                        clipboardManager.setText(AnnotatedString(report))
+                        Toast
+                            .makeText(
+                                context,
+                                "Storage report copied to clipboard!",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun StorageContentsCard(
+    directories: List<StorageDirectoryInfo>,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onCopyReport: () -> Unit,
+) {
+    val totalCacheBytes =
+        directories
+            .filter { it.label.contains("Cache", ignoreCase = true) }
+            .sumOf { it.totalBytes }
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleExpand() },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = "Storage & Cache Contents",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text =
+                            if (directories.isEmpty()) {
+                                "Scanning..."
+                            } else {
+                                "Cache total: ${formatBytes(totalCacheBytes)}"
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector =
+                        if (isExpanded) {
+                            Icons.Default.ArrowDropUp
+                        } else {
+                            Icons.Default.ArrowDropDown
+                        },
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                )
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    OutlinedButton(
+                        onClick = onCopyReport,
+                        enabled = directories.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Copy Storage Report")
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    directories.forEach { dir ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = dir.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = dir.path ?: "null",
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                when {
+                                    dir.error != null -> {
+                                        Text(
+                                            text = "Error: ${dir.error}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                    !dir.exists || !dir.canRead -> {
+                                        Text(
+                                            text = "exists=${dir.exists}, canRead=${dir.canRead}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                    dir.totalFileCount == 0 -> {
+                                        Text(
+                                            text = "Empty (0 files)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = "${formatBytes(dir.totalBytes)} (${dir.totalFileCount} files)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        dir.entries.forEach { entry ->
+                                            val modified =
+                                                if (entry.lastModifiedMs > 0) {
+                                                    dateFormat.format(Date(entry.lastModifiedMs))
+                                                } else {
+                                                    "unknown"
+                                                }
+                                            val readableSuffix = if (entry.canRead) "" else " [unreadable]"
+                                            Text(
+                                                text =
+                                                    "${formatBytes(entry.sizeBytes)} · $modified\n" +
+                                                        "${entry.relativePath}$readableSuffix",
+                                                style =
+                                                    MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = FontFamily.Monospace,
+                                                    ),
+                                                modifier = Modifier.padding(vertical = 2.dp),
+                                            )
+                                        }
+                                        if (dir.truncatedCount > 0) {
+                                            Text(
+                                                text = "... +${dir.truncatedCount} more files",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatBytes(bytes: Long): String {
+    if (bytes < 1_000L) return "$bytes B"
+    val kb = bytes / 1_000.0
+    if (kb < 1_000.0) return String.format(Locale.US, "%.1f KB", kb)
+    val mb = kb / 1_000.0
+    if (mb < 1_000.0) return String.format(Locale.US, "%.1f MB", mb)
+    val gb = mb / 1_000.0
+    return String.format(Locale.US, "%.2f GB", gb)
 }
 
 @Composable
