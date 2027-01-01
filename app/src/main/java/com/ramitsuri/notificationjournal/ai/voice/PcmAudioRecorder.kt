@@ -114,6 +114,14 @@ class PcmAudioRecorder(
                 return@withContext false
             }
 
+            val actualSampleRate = record.sampleRate.takeIf { it > 0 } ?: SAMPLE_RATE
+            if (actualSampleRate != SAMPLE_RATE) {
+                Logger.withTag(TAG).w {
+                    "AudioRecord initialized at ${actualSampleRate}Hz (requested ${SAMPLE_RATE}Hz)"
+                }
+            }
+            val highPassFilter = HighPassFilter(sampleRateHz = actualSampleRate)
+
             val voiceNotesDir = context.filesDir.resolve("voice_notes").apply { mkdirs() }
             val sessionPrefix = "note_${UUID.randomUUID()}"
             val initialFile = voiceNotesDir.resolve("${sessionPrefix}_part0.pcm")
@@ -204,11 +212,12 @@ class PcmAudioRecorder(
                         val readBuffer = ByteArray(bufferSize)
                         var silentTimeMs = 0L
                         val readIntervalMs =
-                            (bufferSize.toDouble() / (SAMPLE_RATE * 2) * 1000).toLong().coerceAtLeast(10L)
+                            (bufferSize.toDouble() / (actualSampleRate * 2) * 1000).toLong().coerceAtLeast(10L)
 
                         while (isActive && _isRecordingFlow.value) {
                             val bytesRead = record.read(readBuffer, 0, readBuffer.size)
                             if (bytesRead > 0) {
+                                highPassFilter.processPcm16Le(readBuffer, bytesRead)
                                 val rms = calculateRms(readBuffer, bytesRead)
                                 _amplitudeFlow.value = rms
 
