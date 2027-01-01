@@ -2,6 +2,7 @@ package com.ramitsuri.notificationjournal.ai.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,12 +67,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +83,7 @@ import androidx.core.content.ContextCompat
 import com.ramitsuri.notificationjournal.ai.AssistantUiState
 import com.ramitsuri.notificationjournal.ai.JournalAssistantViewModel
 import com.ramitsuri.notificationjournal.core.model.VoiceAssistantMode
+import com.ramitsuri.notificationjournal.core.ui.theme.NotificationJournalTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -190,16 +195,88 @@ fun VoiceAssistantCapsule(
         requestPermissionAndStart()
     }
 
+    VoiceAssistantCapsuleOverlay(
+        state = state,
+        amplitude = amplitude,
+        mode = mode,
+        isVisible = isVisible && hasInitializedPosition,
+        xPercent = xPercent,
+        yPercent = yPercent,
+        isDragging = isDragging,
+        showConfirmDiscardDialog = showConfirmDiscardDialog,
+        onDismiss = requestDismiss,
+        onContainerSizeChanged = { containerSize = it },
+        onCapsuleSizeChanged = { capsuleSize = it },
+        onDragStart = { isDragging = true },
+        onDragEnd = {
+            isDragging = false
+            viewModel.saveCapsulePosition(mode, xPercent, yPercent)
+        },
+        onDrag = { dragAmount ->
+            val cWidth = currentContainerSize.width
+            val cHeight = currentContainerSize.height
+            val capWidth = currentCapsuleSize.width
+            val capHeight = currentCapsuleSize.height
+
+            val availableWidth = (cWidth - capWidth).coerceAtLeast(1)
+            val availableHeight = (cHeight - capHeight).coerceAtLeast(1)
+
+            xPercent = (xPercent + dragAmount.x / availableWidth).coerceIn(0f, 1f)
+            yPercent = (yPercent + dragAmount.y / availableHeight).coerceIn(0f, 1f)
+        },
+        onRequestConfirmDiscard = { showConfirmDiscardDialog = true },
+        onCancelConfirmDiscard = { showConfirmDiscardDialog = false },
+        onConfirmDiscard = stopAndClose,
+        onNextEntry = { viewModel.nextEntry(context) },
+        onCommit = {
+            viewModel.commitRecording(context) {
+                closeWithAnimation()
+            }
+        },
+        onStartRecording = requestPermissionAndStart,
+    )
+}
+
+@Composable
+private fun VoiceAssistantCapsuleOverlay(
+    state: AssistantUiState,
+    amplitude: Float,
+    mode: VoiceAssistantMode,
+    isVisible: Boolean,
+    xPercent: Float,
+    yPercent: Float,
+    isDragging: Boolean,
+    showConfirmDiscardDialog: Boolean,
+    onDismiss: () -> Unit,
+    onContainerSizeChanged: (IntSize) -> Unit,
+    onCapsuleSizeChanged: (IntSize) -> Unit,
+    onDragStart: () -> Unit,
+    onDragEnd: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onRequestConfirmDiscard: () -> Unit,
+    onCancelConfirmDiscard: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onNextEntry: () -> Unit,
+    onCommit: () -> Unit,
+    onStartRecording: () -> Unit,
+) {
+    val backdropColor =
+        if (mode == VoiceAssistantMode.ACTIVITY) {
+            Color.Transparent
+        } else {
+            Color.Black.copy(alpha = 0.20f)
+        }
+
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.20f))
+                .background(backdropColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                 ) {
-                    requestDismiss()
+                    onDismiss()
                 },
     ) {
         val horizontalBias = (xPercent * 2f) - 1f
@@ -211,11 +288,11 @@ fun VoiceAssistantCapsule(
                     .fillMaxSize()
                     .systemBarsPadding()
                     .padding(16.dp)
-                    .onSizeChanged { containerSize = it },
+                    .onSizeChanged(onContainerSizeChanged),
             contentAlignment = BiasAlignment(horizontalBias, verticalBias),
         ) {
             AnimatedVisibility(
-                visible = isVisible && hasInitializedPosition,
+                visible = isVisible,
                 enter =
                     scaleIn(
                         initialScale = 0.6f,
@@ -241,32 +318,15 @@ fun VoiceAssistantCapsule(
                 Surface(
                     modifier =
                         Modifier
-                            .onSizeChanged { capsuleSize = it }
+                            .onSizeChanged(onCapsuleSizeChanged)
                             .pointerInput(Unit) {
                                 detectDragGestures(
-                                    onDragStart = {
-                                        isDragging = true
-                                    },
-                                    onDragEnd = {
-                                        isDragging = false
-                                        viewModel.saveCapsulePosition(mode, xPercent, yPercent)
-                                    },
-                                    onDragCancel = {
-                                        isDragging = false
-                                        viewModel.saveCapsulePosition(mode, xPercent, yPercent)
-                                    },
+                                    onDragStart = { onDragStart() },
+                                    onDragEnd = { onDragEnd() },
+                                    onDragCancel = { onDragEnd() },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
-                                        val cWidth = currentContainerSize.width
-                                        val cHeight = currentContainerSize.height
-                                        val capWidth = currentCapsuleSize.width
-                                        val capHeight = currentCapsuleSize.height
-
-                                        val availableWidth = (cWidth - capWidth).coerceAtLeast(1)
-                                        val availableHeight = (cHeight - capHeight).coerceAtLeast(1)
-
-                                        xPercent = (xPercent + dragAmount.x / availableWidth).coerceIn(0f, 1f)
-                                        yPercent = (yPercent + dragAmount.y / availableHeight).coerceIn(0f, 1f)
+                                        onDrag(dragAmount)
                                     },
                                 )
                             }.clickable(
@@ -348,7 +408,7 @@ fun VoiceAssistantCapsule(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         TextButton(
-                                            onClick = { showConfirmDiscardDialog = false },
+                                            onClick = onCancelConfirmDiscard,
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             Text(
@@ -370,7 +430,7 @@ fun VoiceAssistantCapsule(
                                         )
 
                                         TextButton(
-                                            onClick = { stopAndClose() },
+                                            onClick = onConfirmDiscard,
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             Text(
@@ -460,9 +520,9 @@ fun VoiceAssistantCapsule(
                                         IconButton(
                                             onClick = {
                                                 if (current.durationSeconds > 1 || current.segmentIndex > 1) {
-                                                    showConfirmDiscardDialog = true
+                                                    onRequestConfirmDiscard()
                                                 } else {
-                                                    stopAndClose()
+                                                    onConfirmDiscard()
                                                 }
                                             },
                                             modifier =
@@ -483,7 +543,7 @@ fun VoiceAssistantCapsule(
 
                                         // Next entry button
                                         IconButton(
-                                            onClick = { viewModel.nextEntry(context) },
+                                            onClick = onNextEntry,
                                             modifier =
                                                 Modifier
                                                     .size(44.dp)
@@ -502,11 +562,7 @@ fun VoiceAssistantCapsule(
 
                                         // Done button (prominent primary circle)
                                         IconButton(
-                                            onClick = {
-                                                viewModel.commitRecording(context) {
-                                                    closeWithAnimation()
-                                                }
-                                            },
+                                            onClick = onCommit,
                                             modifier =
                                                 Modifier
                                                     .size(48.dp)
@@ -529,7 +585,7 @@ fun VoiceAssistantCapsule(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     IconButton(
-                                        onClick = requestPermissionAndStart,
+                                        onClick = onStartRecording,
                                         modifier =
                                             Modifier
                                                 .size(46.dp)
@@ -562,7 +618,7 @@ fun VoiceAssistantCapsule(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                     IconButton(
-                                        onClick = stopAndClose,
+                                        onClick = onConfirmDiscard,
                                         modifier = Modifier.size(40.dp),
                                     ) {
                                         Icon(Icons.Default.Close, contentDescription = "Close")
@@ -622,4 +678,154 @@ private fun MiniWaveform(amplitude: Float) {
             )
         }
     }
+}
+
+@Composable
+private fun MockBackdropPreview(
+    label: String,
+    mode: VoiceAssistantMode,
+) {
+    NotificationJournalTheme {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors =
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.surface,
+                                    MaterialTheme.colorScheme.secondaryContainer,
+                                ),
+                        ),
+                    ),
+        ) {
+            // Mock launcher/app icons & cards so the backdrop scrim difference is clear
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Home screen widget",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Sample content behind the floating voice popup.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        repeat(4) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(56.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                            RoundedCornerShape(16.dp),
+                                        ),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        repeat(4) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(56.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.tertiaryContainer,
+                                            RoundedCornerShape(16.dp),
+                                        ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            VoiceAssistantCapsuleOverlay(
+                state = AssistantUiState.Recording(segmentIndex = 1, durationSeconds = 12),
+                amplitude = 0.65f,
+                mode = mode,
+                isVisible = true,
+                xPercent = 1f,
+                yPercent = 1f,
+                isDragging = false,
+                showConfirmDiscardDialog = false,
+                onDismiss = {},
+                onContainerSizeChanged = {},
+                onCapsuleSizeChanged = {},
+                onDragStart = {},
+                onDragEnd = {},
+                onDrag = {},
+                onRequestConfirmDiscard = {},
+                onCancelConfirmDiscard = {},
+                onConfirmDiscard = {},
+                onNextEntry = {},
+                onCommit = {},
+                onStartRecording = {},
+            )
+
+            Surface(
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 24.dp),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.inverseSurface,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Light", widthDp = 390, heightDp = 640)
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = 390, heightDp = 640)
+@Composable
+private fun VoiceAssistantCapsuleBeforePreview() {
+    MockBackdropPreview(
+        label = "Before: 20% dim scrim",
+        mode = VoiceAssistantMode.IN_APP,
+    )
+}
+
+@Preview(name = "Light", widthDp = 390, heightDp = 640)
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = 390, heightDp = 640)
+@Composable
+private fun VoiceAssistantCapsuleAfterPreview() {
+    MockBackdropPreview(
+        label = "After: transparent",
+        mode = VoiceAssistantMode.ACTIVITY,
+    )
 }

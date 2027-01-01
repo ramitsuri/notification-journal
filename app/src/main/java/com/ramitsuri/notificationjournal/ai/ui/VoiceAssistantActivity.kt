@@ -30,7 +30,11 @@ class VoiceAssistantActivity : ComponentActivity() {
         }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
 
         val appGraph = (application as MainApplication).appGraph
 
@@ -45,8 +49,8 @@ class VoiceAssistantActivity : ComponentActivity() {
                         ) { darkTheme },
                     navigationBarStyle =
                         SystemBarStyle.auto(
-                            lightScrim,
-                            darkScrim,
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
                         ) { darkTheme },
                 )
                 onDispose {}
@@ -90,6 +94,3 @@ class VoiceAssistantActivity : ComponentActivity() {
         }
     }
 }
-
-private val lightScrim = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
-private val darkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
