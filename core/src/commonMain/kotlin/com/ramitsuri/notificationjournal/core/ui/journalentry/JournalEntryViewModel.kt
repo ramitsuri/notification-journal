@@ -383,13 +383,14 @@ class JournalEntryViewModel
         fun upload() {
             val dayGroup = currentDayGroup ?: return
             viewModelScope.launch {
-                repository.upload(dayGroup.tagGroups.flatMap { it.entries })
+                repository.uploadForDate(dayGroup.date)
             }
         }
 
         fun upload(tagGroup: TagGroup) {
+            val dayGroup = currentDayGroup ?: return
             viewModelScope.launch {
-                repository.upload(tagGroup.entries)
+                repository.uploadForDateAndTag(dayGroup.date, tagGroup.tag)
             }
         }
 

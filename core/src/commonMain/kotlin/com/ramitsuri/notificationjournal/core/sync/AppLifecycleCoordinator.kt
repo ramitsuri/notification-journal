@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -49,6 +51,7 @@ class AppLifecycleCoordinator(
 ) {
     private var appStopJob: Job? = null
     private val uploadMutex = Mutex()
+    private val journalUploadPending = AtomicBoolean(false)
 
     init {
         dataReceiveHelper.setEntityHandler(::handleEntity)
@@ -92,7 +95,12 @@ class AppLifecycleCoordinator(
     private suspend fun handleEntity(entity: Entity) {
         Logger.withTag(TAG).i { "Handling received entity: ${entity::class.simpleName}" }
         when (entity) {
-            is Entity.Entries -> repository.handlePayload(entity)
+            is Entity.Entries -> {
+                val hasLocalWinnersToPush = repository.handlePayload(entity)
+                if (hasLocalWinnersToPush) {
+                    scheduleJournalTombstonePush()
+                }
+            }
             is Entity.ReferenceNotes -> {
                 val hasLocalWinnersToPush = referenceNoteRepository.handlePayload(entity)
                 if (hasLocalWinnersToPush) {
@@ -112,11 +120,15 @@ class AppLifecycleCoordinator(
             is Entity.Templates -> templatesDao.clearAndInsert(entity.data)
             is Entity.ReconcileChecks -> reconcileCheckDao.clearAndInsert(entity.data)
             is Entity.ClearDaysAndInsertEntries -> {
-                repository.clearDaysAndInsert(
-                    days = entity.days,
-                    entries = entity.entries,
-                    uploadEntries = false,
-                )
+                val hasLocalWinnersToPush =
+                    repository.clearDaysAndInsert(
+                        days = entity.days,
+                        entries = entity.entries,
+                        uploadEntries = false,
+                    )
+                if (hasLocalWinnersToPush) {
+                    scheduleJournalTombstonePush()
+                }
             }
         }
     }
@@ -159,16 +171,40 @@ class AppLifecycleCoordinator(
         }
     }
 
+    private fun scheduleJournalTombstonePush() {
+        journalUploadPending.set(true)
+        // Launch off the receive loop so WebSocketHelper can process incoming ACKs, and serialize
+        // with uploadMutex so concurrent uploads cannot race; waiting ensures pushes are never skipped.
+        coroutineScope.launch {
+            uploadMutex.withLock {
+                if (journalUploadPending.getAndSet(false)) {
+                    try {
+                        repository.uploadAll()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logger.withTag(TAG).e(e) { "Failed to push local deleted journal entries" }
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun triggerUploadAll() {
         if (uploadMutex.tryLock()) {
             try {
+                journalUploadPending.set(false)
                 try {
                     repository.uploadAll()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Logger.withTag(TAG).e(e) { "Failed to upload journal entries on sync request" }
                 }
                 try {
                     referenceNoteRepository.uploadAll()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Logger.withTag(TAG).e(e) { "Failed to upload reference notes on sync request" }
                 }

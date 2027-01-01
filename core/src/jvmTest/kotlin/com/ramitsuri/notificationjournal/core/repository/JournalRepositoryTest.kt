@@ -261,21 +261,456 @@ class JournalRepositoryTest : BaseTest() {
         }
 
     @Test
-    fun deleteDeleted_onlyDeletesUploadedDeletedEntries() =
+    fun uploadAll_retainsTombstonesAndMarksThemUploaded() =
         runTest {
-            val entry1 = journalEntry().copy(id = "1", deleted = true, uploaded = true)
-            val entry2 = journalEntry().copy(id = "2", deleted = true, uploaded = false)
-            val entry3 = journalEntry().copy(id = "3", deleted = false, uploaded = true)
-            val entry4 = journalEntry().copy(id = "4", deleted = false, uploaded = false)
+            val entry1 = journalEntry().copy(id = "1", deleted = true, uploaded = false)
+            val entry2 = journalEntry().copy(id = "2", deleted = false, uploaded = false)
+            db.journalEntryDao().insert(listOf(entry1, entry2))
 
-            db.journalEntryDao().insert(listOf(entry1, entry2, entry3, entry4))
+            dataSendHelper.sendSuccessful = true
+            repository.uploadAll()
 
-            db.journalEntryDao().deleteDeleted()
+            val stored1 = db.journalEntryDao().get("1")!!
+            val stored2 = db.journalEntryDao().get("2")!!
+            assertTrue(stored1.deleted)
+            assertTrue(stored1.uploaded)
+            assertFalse(stored2.deleted)
+            assertTrue(stored2.uploaded)
+            assertEquals(listOf("1", "2"), dataSendHelper.entriesSent.map { it.id })
+        }
 
-            org.junit.Assert.assertNull(db.journalEntryDao().get("1"))
-            org.junit.Assert.assertNotNull(db.journalEntryDao().get("2"))
-            org.junit.Assert.assertNotNull(db.journalEntryDao().get("3"))
-            org.junit.Assert.assertNotNull(db.journalEntryDao().get("4"))
+    @Test
+    fun delete_clearsExistingConflictsForEntry() =
+        runTest {
+            val entry = journalEntry().copy(id = "1", text = "local", uploaded = true)
+            db.journalEntryDao().insert(entry)
+            db.entryConflictDao().insert(
+                com.ramitsuri.notificationjournal.core.model.EntryConflict(
+                    entryId = "1",
+                    entryTime = entry.entryTime,
+                    text = "remote",
+                    tag = entry.tag,
+                    senderName = "Other",
+                ),
+            )
+
+            repository.delete(entry)
+
+            assertTrue(db.journalEntryDao().get("1")!!.deleted)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+        }
+
+    @Test
+    fun handlePayload_remoteDeleteWinsOverLiveLocalEntryWithEditsAndClearsConflicts() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val local =
+                journalEntry().copy(
+                    id = "1",
+                    entryTime = date,
+                    text = "edited locally",
+                    tag = "Work",
+                    reconciled = true,
+                    uploaded = false,
+                )
+            val sibling =
+                journalEntry().copy(
+                    id = "2",
+                    entryTime = date,
+                    text = "sibling",
+                    tag = "Work",
+                    reconciled = true,
+                    uploaded = true,
+                )
+            db.journalEntryDao().insert(listOf(local, sibling))
+            db.entryConflictDao().insert(
+                com.ramitsuri.notificationjournal.core.model.EntryConflict(
+                    entryId = "1",
+                    entryTime = date,
+                    text = "conflicting",
+                    tag = "Personal",
+                    senderName = "Other",
+                ),
+            )
+
+            val shouldPush =
+                repository.handlePayload(
+                    Entity.Entries(
+                        sender = Sender(name = "Other", id = "other"),
+                        data =
+                            listOf(
+                                local.copy(text = "old text", tag = "Personal", deleted = true, uploaded = false),
+                            ),
+                    ),
+                )
+
+            assertFalse(shouldPush)
+            val updatedLocal = db.journalEntryDao().get("1")!!
+            assertTrue(updatedLocal.deleted)
+            assertTrue(updatedLocal.uploaded)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+            val updatedSibling = db.journalEntryDao().get("2")!!
+            assertFalse(updatedSibling.reconciled)
+            assertFalse(updatedSibling.uploaded)
+        }
+
+    @Test
+    fun handlePayload_remoteDeleteForUnknownEntryStoresTombstone() =
+        runTest {
+            val remoteDelete = journalEntry().copy(id = "missing-1", deleted = true, uploaded = false)
+            db.entryConflictDao().insert(
+                com.ramitsuri.notificationjournal.core.model.EntryConflict(
+                    entryId = "missing-1",
+                    entryTime = remoteDelete.entryTime,
+                    text = remoteDelete.text,
+                    tag = remoteDelete.tag,
+                    senderName = "Other",
+                ),
+            )
+
+            val shouldPush =
+                repository.handlePayload(
+                    Entity.Entries(
+                        sender = Sender(name = "Other", id = "other"),
+                        data = listOf(remoteDelete),
+                    ),
+                )
+
+            assertFalse(shouldPush)
+            val stored = db.journalEntryDao().get("missing-1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+        }
+
+    @Test
+    fun handlePayload_localTombstoneBeatsIncomingLiveEntryAndRequestsPush() =
+        runTest {
+            val tombstone =
+                journalEntry().copy(
+                    id = "1",
+                    text = "original",
+                    tag = Tag.NO_TAG.value,
+                    deleted = true,
+                    uploaded = true,
+                )
+            db.journalEntryDao().insert(tombstone)
+
+            val incomingCases =
+                listOf(
+                    tombstone.copy(deleted = false),
+                    tombstone.copy(text = "edited remotely", deleted = false),
+                    tombstone.copy(tag = "Work", deleted = false),
+                    tombstone.copy(text = "force replace", deleted = false, replacesLocal = true),
+                )
+
+            incomingCases.forEach { incoming ->
+                db.journalEntryDao().upsert(tombstone)
+                val shouldPush =
+                    repository.handlePayload(
+                        Entity.Entries(
+                            sender = Sender(name = "Other", id = "other"),
+                            data = listOf(incoming),
+                        ),
+                    )
+                assertTrue(shouldPush)
+                val stored = db.journalEntryDao().get("1")!!
+                assertTrue(stored.deleted)
+                assertFalse(stored.uploaded)
+                assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+            }
+        }
+
+    @Test
+    fun handlePayload_remoteDeleteMarksPendingLocalTombstoneUploaded() =
+        runTest {
+            val tombstone = journalEntry().copy(id = "1", deleted = true, uploaded = false)
+            db.journalEntryDao().insert(tombstone)
+
+            val shouldPush =
+                repository.handlePayload(
+                    Entity.Entries(
+                        sender = Sender(name = "Other", id = "other"),
+                        data = listOf(tombstone),
+                    ),
+                )
+
+            assertFalse(shouldPush)
+            val stored = db.journalEntryDao().get("1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+        }
+
+    @Test
+    fun handleWorkPayload_doesNotResurrectLocallyDeletedEntry() =
+        runTest {
+            val tombstone = journalEntry().copy(id = "work-1", deleted = true, uploaded = true)
+            db.journalEntryDao().insert(tombstone)
+
+            repository.handleWorkPayload(
+                workPayload(tombstone.copy(text = "stale live", deleted = false)),
+            )
+
+            val stored = db.journalEntryDao().get("work-1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+            assertEquals("Test", stored.text)
+        }
+
+    @Test
+    fun uploadForDateAndTag_includePendingTombstonesOnly() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val otherDate = LocalDateTime.parse("2025-01-08T09:00:00")
+            val liveWork = journalEntry().copy(id = "live-work", entryTime = date, tag = "Work", deleted = false, uploaded = true)
+            val pendingDeletedWork = journalEntry().copy(id = "del-work", entryTime = date, tag = "Work", deleted = true, uploaded = false)
+            val uploadedDeletedWork = journalEntry().copy(id = "old-del-work", entryTime = date, tag = "Work", deleted = true, uploaded = true)
+            val pendingDeletedHealth = journalEntry().copy(id = "del-health", entryTime = date, tag = "Health", deleted = true, uploaded = false)
+            val otherDayEntry = journalEntry().copy(id = "other", entryTime = otherDate, tag = "Work", deleted = true, uploaded = false)
+            db.journalEntryDao().insert(
+                listOf(liveWork, pendingDeletedWork, uploadedDeletedWork, pendingDeletedHealth, otherDayEntry),
+            )
+
+            dataSendHelper.sendSuccessful = true
+            repository.uploadForDateAndTag(date.date, "Work")
+            assertEquals(setOf("live-work", "del-work"), dataSendHelper.entriesSent.map { it.id }.toSet())
+            assertTrue(db.journalEntryDao().get("del-work")!!.uploaded)
+
+            dataSendHelper.entriesSent.clear()
+            repository.uploadForDate(date.date)
+            assertEquals(setOf("live-work", "del-health"), dataSendHelper.entriesSent.map { it.id }.toSet())
+            assertTrue(db.journalEntryDao().get("del-health")!!.uploaded)
+        }
+
+    @Test
+    fun upload_doesNotOverwriteConcurrentDeleteWhileAwaitingAck() =
+        runTest {
+            val original = journalEntry().copy(id = "1", text = "original", deleted = false, uploaded = false)
+            db.journalEntryDao().insert(original)
+
+            val gatedRepository =
+                JournalRepository(
+                    dao = db.journalEntryDao(),
+                    conflictDao = db.entryConflictDao(),
+                    dataSendHelper =
+                        object : com.ramitsuri.notificationjournal.core.network.DataSendHelper by dataSendHelper {
+                            override suspend fun sendEntries(entries: List<JournalEntry>): Boolean {
+                                // Simulate local delete landing while upload is awaiting ACK
+                                db.journalEntryDao().upsert(original.copy(deleted = true, uploaded = false))
+                                return true
+                            }
+                        },
+                    prefManager = prefManager,
+                )
+
+            gatedRepository.upload(listOf(original))
+
+            val stored = db.journalEntryDao().get("1")!!
+            assertTrue(stored.deleted)
+            assertFalse(stored.uploaded)
+        }
+
+    @Test
+    fun statsAndEntryTags_excludeDeletedTombstones() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val live = journalEntry().copy(id = "1", entryTime = date, tag = "Work", deleted = false, uploaded = true)
+            val deleted = journalEntry().copy(id = "2", entryTime = date, tag = "GhostTag", deleted = true, uploaded = true)
+            db.journalEntryDao().insert(listOf(live, deleted))
+
+            val stats = repository.getStats()
+            assertEquals("1", stats.all.entries)
+            assertEquals("1", stats.uploadedAndNotReconciled.entries)
+            assertEquals(listOf("Work"), repository.getEntryTags().first())
+        }
+
+    @Test
+    fun forceUploadAll_includesDatesWithOnlyTombstonesAndMarksPendingTombstonesUploaded() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val tombstone = journalEntry().copy(id = "1", entryTime = date, deleted = true, uploaded = false)
+            db.journalEntryDao().insert(tombstone)
+
+            dataSendHelper.sendSuccessful = true
+            repository.forceUploadAll().test {
+                assertEquals(ForceUploadAllStatus.Initial, awaitItem())
+                awaitItem() // Uploading
+                val done = awaitItem() as ForceUploadAllStatus.Done
+                assertEquals(1, done.uploadedDaysCount)
+                assertEquals(1, done.totalToUploadDaysCount)
+                awaitComplete()
+            }
+
+            assertEquals(listOf(listOf(date.date)), dataSendHelper.clearDaysAndInsertEntriesCalls)
+            assertEquals(listOf("1"), dataSendHelper.clearDaysAndInsertEntriesSent.map { it.id })
+            assertTrue(dataSendHelper.clearDaysAndInsertEntriesSent.first().deleted)
+            val stored = db.journalEntryDao().get("1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+        }
+
+    @Test
+    fun clearDaysAndInsert_remotePreservesTombstonesAndRequestsPushForResurrectionAttempt() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val uploadedTombstone = journalEntry().copy(id = "t-uploaded", entryTime = date, deleted = true, uploaded = true)
+            val pendingTombstone = journalEntry().copy(id = "t-pending", entryTime = date, deleted = true, uploaded = false)
+            val liveOld = journalEntry().copy(id = "old-live", entryTime = date, deleted = false, uploaded = true)
+            db.journalEntryDao().insert(listOf(uploadedTombstone, pendingTombstone, liveOld))
+
+            val incomingLive = journalEntry().copy(id = "new-live", entryTime = date, text = "new", deleted = false)
+            val incomingResurrection = uploadedTombstone.copy(text = "stale live", deleted = false)
+            val incomingDelete = journalEntry().copy(id = "remote-del", entryTime = date, deleted = true)
+
+            val shouldPush =
+                repository.clearDaysAndInsert(
+                    days = listOf(date.date),
+                    entries = listOf(incomingLive, incomingResurrection, incomingDelete),
+                    uploadEntries = false,
+                )
+
+            assertTrue(shouldPush)
+            // Removed live entry is gone
+            org.junit.Assert.assertNull(db.journalEntryDao().get("old-live"))
+            // Incoming live and delete are saved as uploaded
+            assertFalse(db.journalEntryDao().get("new-live")!!.deleted)
+            assertTrue(db.journalEntryDao().get("new-live")!!.uploaded)
+            assertTrue(db.journalEntryDao().get("remote-del")!!.deleted)
+            assertTrue(db.journalEntryDao().get("remote-del")!!.uploaded)
+            // Pending local tombstone survives untouched
+            assertTrue(db.journalEntryDao().get("t-pending")!!.deleted)
+            assertFalse(db.journalEntryDao().get("t-pending")!!.uploaded)
+            // Uploaded tombstone beats stale incoming live entry and is queued to push back
+            assertTrue(db.journalEntryDao().get("t-uploaded")!!.deleted)
+            assertFalse(db.journalEntryDao().get("t-uploaded")!!.uploaded)
+        }
+
+    @Test
+    fun clearDaysAndInsert_uploadFailedDoesNotMarkMatchingLocalTombstoneUploaded() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val pendingTombstone = journalEntry().copy(id = "t-pending", entryTime = date, deleted = true, uploaded = false)
+            db.journalEntryDao().insert(pendingTombstone)
+            dataSendHelper.sendSuccessful = false
+
+            repository.clearDaysAndInsert(
+                days = listOf(date.date),
+                entries = listOf(pendingTombstone),
+                uploadEntries = true,
+            )
+
+            val stored = db.journalEntryDao().get("t-pending")!!
+            assertTrue(stored.deleted)
+            assertFalse(stored.uploaded)
+        }
+
+    @Test
+    fun update_doesNotResurrectLocallyDeletedEntry() =
+        runTest {
+            val tombstone = journalEntry().copy(id = "1", text = "old", deleted = true, uploaded = true)
+            db.journalEntryDao().insert(tombstone)
+
+            repository.update(tombstone.copy(text = "stale edit", deleted = false))
+
+            val stored = db.journalEntryDao().get("1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+            assertEquals("old", stored.text)
+        }
+
+    @Test
+    fun resolveConflict_doesNotResurrectOrSendWhenEntryDeletedConcurrently() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val staleEntry = journalEntry().copy(id = "1", entryTime = date, text = "local", deleted = false)
+            val conflict =
+                com.ramitsuri.notificationjournal.core.model.EntryConflict(
+                    entryId = "1",
+                    entryTime = date,
+                    text = "remote",
+                    tag = "Work",
+                    senderName = "Other",
+                )
+            db.journalEntryDao().insert(staleEntry.copy(deleted = true, uploaded = true))
+            db.entryConflictDao().insert(conflict)
+            dataSendHelper.sendSuccessful = true
+
+            // Keep local branch
+            repository.resolveConflict(staleEntry, selectedConflict = null)
+            assertTrue(db.journalEntryDao().get("1")!!.deleted)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+            assertTrue(dataSendHelper.entriesSent.isEmpty())
+
+            // Pick conflict branch
+            db.entryConflictDao().insert(conflict)
+            repository.resolveConflict(staleEntry, selectedConflict = conflict)
+            assertTrue(db.journalEntryDao().get("1")!!.deleted)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+            assertTrue(dataSendHelper.entriesSent.isEmpty())
+        }
+
+    @Test
+    fun handleWorkPayload_remoteDeleteClearsConflictsAndUnreconcilesDate() =
+        runTest {
+            val date = LocalDateTime.parse("2025-01-07T09:00:00")
+            val local = journalEntry().copy(id = "work-1", entryTime = date, reconciled = true, uploaded = true)
+            val sibling = journalEntry().copy(id = "work-2", entryTime = date, reconciled = true, uploaded = true)
+            db.journalEntryDao().insert(listOf(local, sibling))
+            db.entryConflictDao().insert(
+                com.ramitsuri.notificationjournal.core.model.EntryConflict(
+                    entryId = "work-1",
+                    entryTime = date,
+                    text = "conflict",
+                    tag = "Work",
+                    senderName = "Other",
+                ),
+            )
+
+            repository.handleWorkPayload(workPayload(local.copy(deleted = true)))
+
+            val stored = db.journalEntryDao().get("work-1")!!
+            assertTrue(stored.deleted)
+            assertFalse(stored.uploaded)
+            assertTrue(db.entryConflictDao().getFlow().first().isEmpty())
+            val storedSibling = db.journalEntryDao().get("work-2")!!
+            assertFalse(storedSibling.reconciled)
+            assertFalse(storedSibling.uploaded)
+        }
+
+    @Test
+    fun handlePayload_deduplicatesBatchPreferringDeletedWithoutExtraPush() =
+        runTest {
+            val live = journalEntry().copy(id = "1", text = "live", deleted = false, uploaded = true)
+            db.journalEntryDao().insert(live)
+
+            val shouldPush =
+                repository.handlePayload(
+                    Entity.Entries(
+                        sender = Sender(name = "Other", id = "other"),
+                        data =
+                            listOf(
+                                live.copy(deleted = true),
+                                live.copy(text = "trailing stale live", deleted = false),
+                            ),
+                    ),
+                )
+
+            assertFalse(shouldPush)
+            val stored = db.journalEntryDao().get("1")!!
+            assertTrue(stored.deleted)
+            assertTrue(stored.uploaded)
+        }
+
+    @Test
+    fun upload_failedResendDoesNotFlipAlreadyUploadedEntryToNotUploaded() =
+        runTest {
+            val uploaded = journalEntry().copy(id = "1", deleted = false, uploaded = true)
+            db.journalEntryDao().insert(uploaded)
+            dataSendHelper.sendSuccessful = false
+
+            repository.upload(listOf(uploaded))
+
+            assertTrue(db.journalEntryDao().get("1")!!.uploaded)
         }
 
     @Test

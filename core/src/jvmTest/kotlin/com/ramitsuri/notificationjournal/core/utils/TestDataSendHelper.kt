@@ -17,6 +17,7 @@ class TestDataSendHelper : DataSendHelper {
     var sendReferenceNotesCallCount = 0
     val referenceNotesSent = mutableListOf<ReferenceNote>()
     val clearDaysAndInsertEntriesCalls = mutableListOf<List<LocalDate>>()
+    val clearDaysAndInsertEntriesSent = mutableListOf<JournalEntry>()
 
     override suspend fun sendEntries(entries: List<JournalEntry>): Boolean {
         sendEntriesCallCount++
@@ -49,6 +50,7 @@ class TestDataSendHelper : DataSendHelper {
         entries: List<JournalEntry>,
     ): Boolean {
         clearDaysAndInsertEntriesCalls.add(days)
+        clearDaysAndInsertEntriesSent.addAll(entries)
         return sendSuccessful
     }
 

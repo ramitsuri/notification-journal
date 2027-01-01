@@ -3,6 +3,7 @@ package com.ramitsuri.notificationjournal.core.repository
 import co.touchlab.kermit.Logger
 import com.ramitsuri.notificationjournal.core.data.EntryConflictDao
 import com.ramitsuri.notificationjournal.core.data.JournalEntryDao
+import com.ramitsuri.notificationjournal.core.data.deduplicatePreferDeleted
 import com.ramitsuri.notificationjournal.core.di.AppScope
 import com.ramitsuri.notificationjournal.core.model.DateWithCount
 import com.ramitsuri.notificationjournal.core.model.EntryConflict
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import notificationjournal.core.generated.resources.Res
@@ -48,6 +51,8 @@ class JournalRepository(
     private val dataSendHelper: DataSendHelper,
     private val prefManager: PrefManager,
 ) {
+    private val mutationMutex = Mutex()
+
     fun getFlow(): Flow<List<JournalEntry>> = dao.getAllFlowNotReconciled()
 
     fun getNotReconciledDateWithCountsFlow(): Flow<List<DateWithCount>> =
@@ -110,14 +115,20 @@ class JournalRepository(
     }
 
     suspend fun update(journalEntries: List<JournalEntry>) {
-        dao.update(journalEntries.map { it.copy(uploaded = false) })
+        mutationMutex.withLock {
+            updateInternal(journalEntries)
+        }
+    }
+
+    private suspend fun updateInternal(journalEntries: List<JournalEntry>) {
+        dao.updatePreservingDeleted(journalEntries)
     }
 
     suspend fun clearDaysAndInsert(
         days: List<LocalDate>,
         entries: List<JournalEntry>,
         uploadEntries: Boolean,
-    ) {
+    ): Boolean {
         val uploaded =
             if (uploadEntries) {
                 // If not able to send it right away, these entries would need to be reimported for them to show up
@@ -128,7 +139,19 @@ class JournalRepository(
                 // because other device already has them.
                 true
             }
-        dao.clearDaysAndInsert(days.map { it.toString() }, entries.map { it.copy(uploaded = uploaded) })
+        return mutationMutex.withLock {
+            val dayStrings = days.map { it.toString() }
+            val hasLocalWinnersToPush =
+                dao.clearDaysAndInsert(
+                    days = dayStrings,
+                    entries = entries.map { it.copy(uploaded = uploaded, replacesLocal = false) },
+                    markMatchingTombstonesUploaded = uploaded,
+                )
+            entries
+                .filter { it.deleted }
+                .forEach { conflictDao.deleteForEntryId(it.id) }
+            hasLocalWinnersToPush
+        }
     }
 
     suspend fun insert(
@@ -137,20 +160,22 @@ class JournalRepository(
         time: LocalDateTime = clock.nowLocal(),
     ) {
         val defaultTag = prefManager.getDefaultTag()
-        text
-            .split("\n")
-            .filter { it.isNotBlank() }
-            .mapIndexed { index, entry ->
-                val entryTime = time.plus(index.times(10).milliseconds)
-                val entryText =
-                    replaceWithTimeTemplateIfNecessary(
-                        originalText = entry,
-                        time = entryTime,
-                    ).trim()
-                JournalEntry(entryTime = entryTime, text = entryText, tag = tag ?: defaultTag)
-            }.let {
-                dao.insert(it)
-            }
+        val entries =
+            text
+                .split("\n")
+                .filter { it.isNotBlank() }
+                .mapIndexed { index, entry ->
+                    val entryTime = time.plus(index.times(10).milliseconds)
+                    val entryText =
+                        replaceWithTimeTemplateIfNecessary(
+                            originalText = entry,
+                            time = entryTime,
+                        ).trim()
+                    JournalEntry(entryTime = entryTime, text = entryText, tag = tag ?: defaultTag)
+                }
+        mutationMutex.withLock {
+            dao.insert(entries)
+        }
     }
 
     suspend fun delete(entry: JournalEntry) {
@@ -158,13 +183,18 @@ class JournalRepository(
     }
 
     suspend fun delete(entries: List<JournalEntry>) {
-        val datesToUnreconcile =
-            entries
-                .map { it.entryTime.date }
-                .distinct()
-        update(entries.map { it.copy(deleted = true) })
-        datesToUnreconcile.forEach { date ->
-            markUnreconciled(date)
+        mutationMutex.withLock {
+            val datesToUnreconcile =
+                entries
+                    .map { it.entryTime.date }
+                    .distinct()
+            updateInternal(entries.map { it.copy(deleted = true, replacesLocal = false) })
+            entries.forEach { entry ->
+                conflictDao.deleteForEntryId(entry.id)
+            }
+            datesToUnreconcile.forEach { date ->
+                markUnreconciledInternal(date)
+            }
         }
     }
 
@@ -176,7 +206,17 @@ class JournalRepository(
             return
         }
         upload(entries)
-        dao.deleteDeleted()
+    }
+
+    suspend fun uploadForDate(date: LocalDate) {
+        upload(dao.getForUploadForDate(date.toString()))
+    }
+
+    suspend fun uploadForDateAndTag(
+        date: LocalDate,
+        tag: String,
+    ) {
+        upload(dao.getForUploadForDateAndTag(date.toString(), tag))
     }
 
     fun forceUploadAll(): Flow<ForceUploadAllStatus> =
@@ -185,10 +225,11 @@ class JournalRepository(
 
             emit(ForceUploadAllStatus.Initial)
 
-            val entryTimes = dao.getEntryTimes()
+            val entryTimes = dao.getAllEntryTimes()
             if (entryTimes.isEmpty()) {
                 Logger.i(TAG) { "Nothing to force upload all" }
                 emit(ForceUploadAllStatus.NothingToUpload)
+                return@flow
             }
 
             val dates = entryTimes.map { it.date }.distinct()
@@ -199,9 +240,22 @@ class JournalRepository(
                     totalToUploadDaysCount = dates.size,
                 )
             for (date in dates) {
-                val entries = dao.getForDate(date.toString())
+                val dateString = date.toString()
+                // Include tombstones so receivers keep/apply deletions rather than losing them
+                val entries = dao.getAllForDate(dateString)
+                val deletedPending = entries.filter { it.deleted && !it.uploaded }
                 val sent = dataSendHelper.sendClearDaysAndInsertEntries(listOf(date), entries)
                 if (sent) {
+                    deletedPending.forEach { deletedEntry ->
+                        dao.markUploadedIfUnchanged(
+                            id = deletedEntry.id,
+                            entryTime = deletedEntry.entryTime,
+                            text = deletedEntry.text,
+                            tag = deletedEntry.tag,
+                            deleted = deletedEntry.deleted,
+                            reconciled = deletedEntry.reconciled,
+                        )
+                    }
                     uploading = uploading.copy(uploadedDaysCount = uploading.uploadedDaysCount + 1)
                 } else {
                     uploading =
@@ -222,8 +276,6 @@ class JournalRepository(
                     totalToUploadDaysCount = uploading.totalToUploadDaysCount,
                 ),
             )
-
-            dao.deleteDeleted()
         }
 
     suspend fun upload(entries: List<JournalEntry>) {
@@ -237,42 +289,109 @@ class JournalRepository(
         }
     }
 
-    suspend fun handlePayload(payload: Entity.Entries) {
-        payload.data.forEach { payloadEntry ->
-            // Since they're coming from a different client, they should be considered
-            // uploaded for this client so that we don't upload them again.
+    /**
+     * Applies an incoming [Entity.Entries] payload with permanent tombstones and delete-always-wins semantics.
+     *
+     * Returns `true` when at least one local tombstone beat an incoming live entry and must be pushed back.
+     * Callers running on the WebSocket receive loop (such as `AppLifecycleCoordinator`) must schedule
+     * [uploadAll] asynchronously instead of awaiting it inline, otherwise `WebSocketHelper.startReceiver()`
+     * deadlocks waiting for its own ACK.
+     */
+    suspend fun handlePayload(payload: Entity.Entries): Boolean {
+        var hasLocalWinnersToPush = false
+        val dedupedIncoming = deduplicatePreferDeleted(payload.data)
+        mutationMutex.withLock {
+            dedupedIncoming.forEach { payloadEntry ->
+                // Since they're coming from a different client, they should be considered
+                // uploaded for this client so that we don't upload them again.
+                val existing = dao.get(payloadEntry.id)
+                if (existing == null) {
+                    if (payloadEntry.deleted) {
+                        conflictDao.deleteForEntryId(payloadEntry.id)
+                    }
+                    // Save with replacesLocal false because that was a one time thing, we don't want this entry to be
+                    // sent with replacesLocal anymore
+                    dao.upsert(payloadEntry.copy(uploaded = true, replacesLocal = false))
+                    return@forEach
+                }
 
-            // Doesn't exist locally or sender asked to replace local entry
-            val existing = dao.get(payloadEntry.id)
-            if (existing == null || payloadEntry.replacesLocal) {
-                // Save with replacesLocal false because that was a one time thing, we don't want this entry to be sent
-                // with replacesLocal anymore
-                dao.upsert(payloadEntry.copy(uploaded = true, replacesLocal = false))
-                return@forEach
-            }
+                if (existing.deleted) {
+                    conflictDao.deleteForEntryId(existing.id)
+                    if (!payloadEntry.deleted) {
+                        // Delete always wins: ignore the incoming live copy and push the tombstone back
+                        if (existing.uploaded) {
+                            dao.upsert(existing.copy(uploaded = false, replacesLocal = false))
+                        }
+                        hasLocalWinnersToPush = true
+                    } else if (!existing.uploaded) {
+                        dao.markUploadedIfUnchanged(
+                            id = existing.id,
+                            entryTime = existing.entryTime,
+                            text = existing.text,
+                            tag = existing.tag,
+                            deleted = true,
+                            reconciled = existing.reconciled,
+                        )
+                    }
+                    return@forEach
+                }
 
-            // No conflict between entries, save received entry
-            val entryConflict = existing.getEntryConflict(payloadEntry, payload.sender)
-            if (entryConflict == null) {
-                dao.upsert(payloadEntry.copy(uploaded = true))
-                return@forEach
-            }
+                if (payloadEntry.deleted) {
+                    // Delete always wins: apply incoming tombstone even if local has edits
+                    conflictDao.deleteForEntryId(existing.id)
+                    dao.upsert(payloadEntry.copy(uploaded = true, replacesLocal = false))
+                    if (existing.reconciled) {
+                        markUnreconciledInternal(existing.entryTime.date)
+                    }
+                    return@forEach
+                }
 
-            // Conflict between local and received entries, leave saved entry alone, save conflict
-            Logger.withTag(TAG).w {
-                "Conflict detected for entry ${entryConflict.entryId} from ${payload.sender.name.ifEmpty {
-                    payload.sender.id
-                }}"
+                // Sender asked to replace local live entry
+                if (payloadEntry.replacesLocal) {
+                    dao.upsert(payloadEntry.copy(uploaded = true, replacesLocal = false))
+                    return@forEach
+                }
+
+                // No conflict between entries, save received entry
+                val entryConflict = existing.getEntryConflict(payloadEntry, payload.sender)
+                if (entryConflict == null) {
+                    dao.upsert(payloadEntry.copy(uploaded = true))
+                    return@forEach
+                }
+
+                // Conflict between local and received entries, leave saved entry alone, save conflict
+                Logger.withTag(TAG).w {
+                    "Conflict detected for entry ${entryConflict.entryId} from ${payload.sender.name.ifEmpty {
+                        payload.sender.id
+                    }}"
+                }
+                conflictDao.deleteForEntryId(entryConflict.entryId)
+                conflictDao.insert(entryConflict)
             }
-            conflictDao.deleteForEntryId(entryConflict.entryId)
-            conflictDao.insert(entryConflict)
         }
+        return hasLocalWinnersToPush
     }
 
     suspend fun handleWorkPayload(payload: Entity.Entries) {
-        payload.data.forEach { payloadEntry ->
-            // Force uploaded = false so home sync pushes it later
-            dao.upsert(payloadEntry.copy(uploaded = false, replacesLocal = false))
+        val dedupedIncoming = deduplicatePreferDeleted(payload.data)
+        mutationMutex.withLock {
+            dedupedIncoming.forEach { payloadEntry ->
+                val existing = dao.get(payloadEntry.id)
+                if (existing?.deleted == true) {
+                    conflictDao.deleteForEntryId(existing.id)
+                    if (!payloadEntry.deleted) {
+                        return@forEach
+                    }
+                }
+                if (payloadEntry.deleted) {
+                    conflictDao.deleteForEntryId(payloadEntry.id)
+                }
+                // Force uploaded = false so home sync pushes it later
+                dao.upsert(payloadEntry.copy(uploaded = false, replacesLocal = false))
+                if (existing != null && !existing.deleted && payloadEntry.deleted && existing.reconciled) {
+                    markUnreconciledInternal(existing.entryTime.date)
+                }
+            }
         }
     }
 
@@ -282,28 +401,39 @@ class JournalRepository(
         entry: JournalEntry,
         selectedConflict: EntryConflict?,
     ) {
-        val newEntry =
-            if (selectedConflict == null) { // No conflict selected, retain local entry
-                entry
-            } else {
-                entry.copy(
-                    text = selectedConflict.text,
-                    entryTime = selectedConflict.entryTime,
-                    tag = selectedConflict.tag,
-                    reconciled = false,
-                )
-            }
+        val entryToSend =
+            mutationMutex.withLock {
+                val existing = dao.get(entry.id)
+                if (existing == null || existing.deleted) {
+                    conflictDao.deleteForEntryId(entry.id)
+                    return@withLock null
+                }
 
-        if (selectedConflict != null) {
-            update(newEntry)
-            if (entry.entryTime.date != newEntry.entryTime.date) {
-                markUnreconciled(entry.entryTime.date)
-            }
-        }
+                val newEntry =
+                    if (selectedConflict == null) { // No conflict selected, retain local entry
+                        existing
+                    } else {
+                        existing.copy(
+                            text = selectedConflict.text,
+                            entryTime = selectedConflict.entryTime,
+                            tag = selectedConflict.tag,
+                            reconciled = false,
+                        )
+                    }
 
-        Logger.withTag(TAG).i { "Resolved conflict for entry ${newEntry.id}" }
-        conflictDao.deleteForEntryId(newEntry.id)
-        sendAndMarkUploaded(listOf(newEntry.copy(replacesLocal = true)))
+                if (selectedConflict != null) {
+                    updateInternal(listOf(newEntry))
+                    if (existing.entryTime.date != newEntry.entryTime.date) {
+                        markUnreconciledInternal(existing.entryTime.date)
+                    }
+                }
+
+                Logger.withTag(TAG).i { "Resolved conflict for entry ${newEntry.id}" }
+                conflictDao.deleteForEntryId(newEntry.id)
+                newEntry
+            } ?: return
+
+        sendAndMarkUploaded(listOf(entryToSend.copy(replacesLocal = true)))
     }
 
     suspend fun search(
@@ -367,7 +497,9 @@ class JournalRepository(
     fun getEntryTags(): Flow<List<String>> = dao.getEntryTags()
 
     suspend fun markAllReconciled() {
-        dao.markAllReconciled()
+        mutationMutex.withLock {
+            dao.markAllReconciled()
+        }
     }
 
     /**
@@ -378,6 +510,12 @@ class JournalRepository(
      * remaining entries on the source date so the Day Group re-enters the queue and syncs cleanly.
      */
     suspend fun markUnreconciled(date: LocalDate) {
+        mutationMutex.withLock {
+            markUnreconciledInternal(date)
+        }
+    }
+
+    private suspend fun markUnreconciledInternal(date: LocalDate) {
         dao.markUnreconciledForDate(date.toString())
     }
 
@@ -481,12 +619,20 @@ class JournalRepository(
         val sent = dataSendHelper.sendEntries(entries)
         if (sent) {
             Logger.withTag(TAG).d { "Successfully uploaded ${entries.size} entries" }
-            // Once sent, mark as not "replaces_local" because that was just for this upload, further
-            // changes should go through the conflict resolution flow
-            dao.updateUploaded(entries = entries.map { it.copy(replacesLocal = false) }, uploaded = true)
+            // Once sent, mark as uploaded and clear replacesLocal only if the row has not changed locally
+            // while waiting for the ACK (for example, from a concurrent delete or edit).
+            entries.forEach { entry ->
+                dao.markUploadedIfUnchanged(
+                    id = entry.id,
+                    entryTime = entry.entryTime,
+                    text = entry.text,
+                    tag = entry.tag,
+                    deleted = entry.deleted,
+                    reconciled = entry.reconciled,
+                )
+            }
         } else {
             Logger.withTag(TAG).w { "Failed to upload ${entries.size} entries" }
-            dao.updateUploaded(entries = entries, uploaded = false)
         }
         return sent
     }
